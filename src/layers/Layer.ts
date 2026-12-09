@@ -1,6 +1,7 @@
 import { Vector3, type Camera, type Scene, type WebGLRenderer } from 'three';
 import type { AudioSnapshot } from '../audio/types';
 import type { Quality } from '../config/quality';
+import type { Mood } from '../presets/PresetMood';
 
 /**
  * Where the viewer's head is: `local-floor` puts the head ~1.6 m above the origin in VR,
@@ -20,6 +21,8 @@ export interface LayerContext {
   renderer: WebGLRenderer;
   audio: LayerAudio;
   quality: Quality;
+  /** The current preset's character. One live object, updated in place every frame. */
+  mood: Mood;
 }
 
 export interface Layer {

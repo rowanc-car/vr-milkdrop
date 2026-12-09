@@ -12,12 +12,15 @@ import {
 } from 'three';
 import { BeatEnvelope } from '../audio/BeatEnvelope';
 import type { AudioSnapshot } from '../audio/types';
+import type { Mood } from '../presets/PresetMood';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { PARTICLE_FRAGMENT_SHADER, PARTICLE_VERTEX_SHADER } from './particleShaders';
 import { makeParticleSeeds } from './particleSeeds';
 
 const XR_PIXEL_SCALE = 700; // per-eye projection isn't known up front; a sensible constant
-const HUE_DRIFT = 0.02; // hue cycles per second
+const HUE_DRIFT = 0.02; // palette cycles per second
+const MAX_FLOW = 0.6; // m/s of in/out drift at full preset zoom (comfort limit)
+const SHELL_DEPTH = 27; // m: particles live between 3 and 30 m
 
 /** A swirling cloud of soft additive point sprites; all motion is in the vertex shader. */
 export class ParticleLayer implements Layer {
@@ -27,10 +30,12 @@ export class ParticleLayer implements Layer {
   private readonly envelope = new BeatEnvelope();
   private readonly bufferSize = new Vector2();
   private time = 0;
+  private mood?: Mood;
   private enabled = true;
 
   async init(ctx: LayerContext): Promise<void> {
     this.renderer = ctx.renderer;
+    this.mood = ctx.mood;
     this.camera = ctx.camera;
     const count = ctx.quality.particles;
     const seeds = makeParticleSeeds(count);
@@ -54,6 +59,10 @@ export class ParticleLayer implements Layer {
         uPulse: { value: 0 },
         uPixelScale: { value: XR_PIXEL_SCALE },
         uHueShift: { value: 0 },
+        uSwirlPhase: { value: 0 },
+        uFlowPhase: { value: 0 },
+        uWobble: { value: 0 },
+        uPalette: { value: ctx.mood.palette }, // live: the mood updates this array in place
       },
       vertexShader: PARTICLE_VERTEX_SHADER,
       fragmentShader: PARTICLE_FRAGMENT_SHADER,
@@ -81,6 +90,13 @@ export class ParticleLayer implements Layer {
     u.uPulse.value = this.envelope.update(dt, audio.beat);
     u.uHueShift.value = (u.uHueShift.value + dt * HUE_DRIFT) % 1;
     u.uPixelScale.value = this.pixelScale();
+    const mood = this.mood;
+    if (mood) {
+      // Always a gentle swirl; the preset's rotation speeds it up or reverses it (rate within ±1).
+      u.uSwirlPhase.value += dt * Math.min(1, Math.max(-1, 0.35 + mood.swirl));
+      u.uFlowPhase.value = (u.uFlowPhase.value + dt * mood.flow * MAX_FLOW + SHELL_DEPTH) % SHELL_DEPTH;
+      u.uWobble.value = mood.wobble;
+    }
   }
 
   setEnabled(on: boolean): void {

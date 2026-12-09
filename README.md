@@ -45,6 +45,7 @@ npm run build   # type-check + production build into dist/
 | `domeEvery` | 1, 2 | 1 | Update the dome every frame, or every second frame |
 | `particles` | 0–100000 | 20000 | Number of particles (0 turns them off) |
 | `scale` | 0.5–1.5 | 1.0 | VR render resolution scale |
+| `mood` | 0, 1 | 1 | 3D layers take their colours and motion from the current preset |
 | `ribbons` | 0, 1 | 1 | The light-ribbons 3D concept layer (the dome starts dimmed when it's on) |
 | `hud` | 0, 1 | 1 | Debug readout: FPS, frame time, audio levels, beat count |
 | `audio` | URL list | none | Preload tracks by URL (comma-separated), for development |
@@ -69,7 +70,9 @@ The Quest browser needs a secure page for VR. Two ways to reach the dev server:
 - `src/layers/`: the visuals. Each one implements `Layer` (`init`, `update(dt, audio)`, `setEnabled`, `dispose`):
   `DomeLayer` (Butterchurn on a sphere), `ParticleLayer`, `ShapesLayer`, and `RibbonsLayer` (a concept for the
   full-3D direction: the waveform as rings of light around you, with trails). New visuals are new layers.
-- `src/presets/`: preset cycling and favourites.
+- `src/presets/`: preset cycling and favourites, plus the preset "mood" (`PresetMood`, `palette`): each
+  preset's zoom, rotation, decay, warp and wave mode, and the dome image's dominant colours, which the 3D
+  layers use so that a preset change reshapes and recolours the whole scene.
 - `src/input/`: all input becomes named actions on an `ActionBus`; nothing else reads raw input.
 - `src/ui/`: start screen, wrist menu, debug HUD.
 - `tests/`: unit tests for the pure logic, plus beat detection run offline against the synthetic tracks.

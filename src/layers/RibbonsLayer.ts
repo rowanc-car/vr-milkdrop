@@ -14,6 +14,7 @@ import {
 import { BeatEnvelope } from '../audio/BeatEnvelope';
 import type { AudioSnapshot } from '../audio/types';
 import { WAVEFORM_SIZE } from '../audio/waveform';
+import type { Mood } from '../presets/PresetMood';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { RIBBON_FRAGMENT_SHADER, RIBBON_VERTEX_SHADER } from './ribbonShaders';
 import { WaveHistory } from './WaveHistory';
@@ -21,7 +22,7 @@ import { WaveHistory } from './WaveHistory';
 const SEGMENTS = 1024; // around each ring
 const GHOSTS = 8; // copies per ring: the live one plus 7 trails
 const HISTORY_ROWS = 16;
-const HUE_DRIFT = 0.02; // hue cycles per second
+const HUE_DRIFT = 0.02; // palette cycles per second
 const DEG = Math.PI / 180;
 
 /** radius (m), tilt, yaw, symmetry, hue, spin (rad/s). Nearest ring 4.5 m; spin ≤ 2.3°/s. */
@@ -42,9 +43,11 @@ export class RibbonsLayer implements Layer {
   private readonly history = new WaveHistory(WAVEFORM_SIZE, HISTORY_ROWS);
   private readonly envelope = new BeatEnvelope();
   private time = 0;
+  private mood?: Mood;
   private enabled = true;
 
   async init(ctx: LayerContext): Promise<void> {
+    this.mood = ctx.mood;
     // One strip, drawn once per (ring, ghost). uv.x runs around the ring, uv.y across the ribbon.
     const vertexCount = (SEGMENTS + 1) * 2;
     const uv = new Float32Array(vertexCount * 2);
@@ -99,6 +102,12 @@ export class RibbonsLayer implements Layer {
         uBass: { value: 0 },
         uPulse: { value: 0 },
         uHueShift: { value: 0 },
+        uSpinPhase: { value: 0 },
+        uFlow: { value: 0 },
+        uTrail: { value: 0.6 },
+        uWobble: { value: 0 },
+        uRadial: { value: 0.5 },
+        uPalette: { value: ctx.mood.palette }, // live: the mood updates this array in place
       },
       vertexShader: RIBBON_VERTEX_SHADER,
       fragmentShader: RIBBON_FRAGMENT_SHADER,
@@ -126,6 +135,14 @@ export class RibbonsLayer implements Layer {
     u.uBass.value = audio.bass;
     u.uPulse.value = this.envelope.update(dt, audio.beat);
     u.uHueShift.value = (u.uHueShift.value + dt * HUE_DRIFT) % 1;
+    const mood = this.mood;
+    if (mood) {
+      u.uSpinPhase.value += dt * Math.min(1, Math.max(-1, 0.35 + mood.swirl));
+      u.uFlow.value = mood.flow;
+      u.uTrail.value = mood.trail;
+      u.uWobble.value = mood.wobble;
+      u.uRadial.value = mood.radial;
+    }
   }
 
   setEnabled(on: boolean): void {

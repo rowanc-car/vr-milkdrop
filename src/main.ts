@@ -14,6 +14,7 @@ import { RibbonsLayer } from './layers/RibbonsLayer';
 import { ShapesLayer } from './layers/ShapesLayer';
 import { Favourites, type StorageLike } from './presets/Favourites';
 import { PresetManager } from './presets/PresetManager';
+import { createMood, easeMood, moodFromFrame } from './presets/PresetMood';
 import { PerfHud } from './ui/PerfHud';
 import { StartScreen } from './ui/StartScreen';
 import { WristMenu, type MenuState } from './ui/WristMenu';
@@ -46,6 +47,9 @@ let ribbons: RibbonsLayer | undefined;
 const DOME_LEVELS = [1, 0.25, 0] as const; // bright → dim backdrop → off
 // Additive ribbons wash out to white over a bright dome, so with ribbons on the dome starts dim.
 let domeLevel = quality.ribbons ? 1 : 0;
+// The current preset's character: `moodTarget` is read from the preset each frame, `mood` eases toward it.
+const mood = createMood();
+const moodTarget = createMood();
 
 // ---- Controls: input → Action → bus → handlers (raw input never touches visuals/audio) ----
 
@@ -184,6 +188,7 @@ async function begin(): Promise<boolean> {
       renderer,
       audio: { context: audio.context, sourceNode: audio.sourceNode },
       quality,
+      mood,
     };
     const dome = new DomeLayer();
     try {
@@ -253,6 +258,12 @@ function frame(time: number, xrFrame?: XRFrame): void {
   presetManager.update(dt);
   updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
+  if (quality.mood && domeLayer) {
+    // After the dome has rendered this frame, so the values and colours are current.
+    moodFromFrame(domeLayer.presetFrame(), moodTarget);
+    moodTarget.palette.set(domeLayer.palette);
+    easeMood(mood, moodTarget, dt);
+  }
   hud.update(dt, snapshot);
   renderer.render(scene, camera);
 }

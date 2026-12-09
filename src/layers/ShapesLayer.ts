@@ -15,7 +15,6 @@ import { SHAPE_FRAGMENT_SHADER, SHAPE_VERTEX_SHADER } from './shapeShaders';
 
 const DEG = Math.PI / 180;
 const MIN_Y = 0.5; // shape centres stay at least this far above the floor
-const HUE_DRIFT = 0.02; // hue cycles per second, matching the particles
 
 /** Fixed per-shape orbit: radius 6–12 m, 3–6°/s, tilt limited so y ≥ MIN_Y. */
 interface Orbit {
@@ -44,7 +43,6 @@ interface Shape {
   cosTilt: number;
   angle: number;
   spin: number;
-  hue0: number;
 }
 
 function makeGeometry(kind: Orbit['kind']): BufferGeometry {
@@ -57,13 +55,13 @@ function makeGeometry(kind: Orbit['kind']): BufferGeometry {
 export class ShapesLayer implements Layer {
   private readonly shapes: Shape[] = [];
   private readonly envelope = new BeatEnvelope();
-  private hueShift = 0;
   private enabled = true;
 
   async init(ctx: LayerContext): Promise<void> {
     ORBITS.forEach((orbit, i) => {
       const material = new ShaderMaterial({
-        uniforms: { uHue: { value: 0 }, uIntensity: { value: 0.6 } },
+        // A live view of one of the mood's three colours: it updates as the mood does.
+        uniforms: { uColor: { value: ctx.mood.palette.subarray((i % 3) * 3, (i % 3) * 3 + 3) }, uIntensity: { value: 0.6 } },
         vertexShader: SHAPE_VERTEX_SHADER,
         fragmentShader: SHAPE_FRAGMENT_SHADER,
         blending: AdditiveBlending,
@@ -83,7 +81,6 @@ export class ShapesLayer implements Layer {
         cosTilt: Math.cos(tilt),
         angle: orbit.start,
         spin: 0,
-        hue0: i / ORBITS.length,
       };
       this.shapes.push(shape);
       this.place(shape);
@@ -94,7 +91,6 @@ export class ShapesLayer implements Layer {
   update(dt: number, audio: AudioSnapshot): void {
     if (!this.enabled) return;
     const pulse = this.envelope.update(dt, audio.beat);
-    this.hueShift = (this.hueShift + dt * HUE_DRIFT) % 1;
     const intensity = 0.6 + 0.8 * pulse + 0.4 * audio.bass;
     const scaleK = 1 + 0.25 * audio.bass + 0.15 * pulse;
     const spinRate = 0.2 + 0.8 * audio.mid;
@@ -106,7 +102,6 @@ export class ShapesLayer implements Layer {
       s.mesh.rotation.set(s.spin, s.spin * 0.7, 0);
       s.mesh.scale.setScalar(s.orbit.baseScale * scaleK);
       const u = s.mesh.material.uniforms;
-      u.uHue.value = (s.hue0 + this.hueShift) % 1;
       u.uIntensity.value = intensity;
     }
   }

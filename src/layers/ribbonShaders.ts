@@ -1,11 +1,15 @@
-import { HSV2RGB_GLSL } from './particleShaders';
+import { PALETTE_GLSL } from './particleShaders';
 
 /**
  * Each instance is one ribbon: a ring around the viewer whose shape is the audio waveform,
  * repeated and mirrored `sym` times so it blooms symmetrically all round (the kaleidoscope).
  * Ghost copies read older waveforms and sit further out and dimmer: MilkDrop's echo trails, in 3D.
  *
- * Comfort: the nearest ring is 4.5 m, displaced by at most 0.5 m; rings turn at ≤ 2.3°/s.
+ * The preset mood sets the colours, which way the trails drift (in or out), how long they last,
+ * the spin, the wobble, and whether the waveform reads as in/out or up/down.
+ *
+ * Comfort: the nearest ring is 4.5 m; inward trails reach 3.5 m at most and the waveform displaces
+ * by at most 0.5 m; rings turn at ≤ 2.3°/s (|d(uSpinPhase)/dt| ≤ 1).
  */
 export const RIBBON_VERTEX_SHADER = /* glsl */ `
 uniform sampler2D uWave;   // rows of past waveforms, newest at row uHead
@@ -16,16 +20,21 @@ uniform float uTime;
 uniform float uBass;
 uniform float uPulse;
 uniform float uHueShift;
+uniform float uSpinPhase; // integrated spin, in units of each ring's base rate
+uniform float uFlow;      // -1..1
+uniform float uTrail;     // 0..1
+uniform float uWobble;    // 0..1
+uniform float uRadial;    // 0..1
 
 attribute vec4 ring;   // radius (m), tilt about X (rad), yaw about Y (rad), symmetry count
 attribute float ghost; // 0 = live ribbon, 1.. = older copies
-attribute float hue;
+attribute float hue;   // offset into the palette
 attribute float spin;  // rad/s, signed
 
 varying float vSide;
 varying vec3 vColor;
 
-${HSV2RGB_GLSL}
+${PALETTE_GLSL}
 
 void main() {
   float a = uv.x;                 // 0..1 around the ring
@@ -36,9 +45,12 @@ void main() {
   float row = mod(uHead - ghost + uRows, uRows);
   float w = texture2D(uWave, vec2(m * 0.98 + 0.01, (row + 0.5) / uRows)).r - 0.502; // ≈ -0.5..0.5
 
-  float th = a * 6.2831853 + uTime * spin;
-  float r = ring.x * (1.0 + ghost * 0.07 + 0.03 * uPulse) + w; // waveform pushes ±0.5 m radially
-  float lift = w * 1.2 * (0.5 + uBass);                        // and up/down
+  float th = a * 6.2831853 + uSpinPhase * spin;
+  // Trails sit further out when the preset flows outward, closer in when it flows inward.
+  float spread = ghost * (0.025 + 0.055 * uFlow); // -0.03..0.08 per ghost
+  float r = ring.x * (1.0 + spread + 0.03 * uPulse) + w * mix(0.3, 1.0, uRadial); // ≤ ±0.5 m
+  float lift = w * 1.2 * (0.5 + uBass) * mix(1.0, 0.35, uRadial)
+    + uWobble * 0.3 * sin(a * 31.4159 + uTime * 1.5 + ring.z);
   float halfWidth = 0.05 * (1.0 + 2.0 * uBass) * (1.0 + ghost * 0.15);
   vec3 p = vec3(r * cos(th), lift + side * halfWidth, r * sin(th));
 
@@ -50,8 +62,9 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 
   float fade = 1.0 - ghost / uGhosts;
-  float brightness = (0.45 + 0.5 * uBass + 0.6 * uPulse) * fade * fade;
-  vColor = hsv2rgb(vec3(fract(hue + a * 0.25 + ghost * 0.02 + uHueShift), 0.75, 1.0)) * brightness;
+  // Short-trail presets (low decay) drop the ghosts quickly; long-trail presets keep them.
+  float brightness = (0.45 + 0.5 * uBass + 0.6 * uPulse) * pow(fade, mix(5.0, 1.2, uTrail));
+  vColor = paletteColor(hue + a * 0.5 + ghost * 0.03 + uHueShift) * brightness;
 }
 `;
 

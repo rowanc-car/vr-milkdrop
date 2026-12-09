@@ -16,6 +16,11 @@ declare module 'butterchurn' {
     loadPreset(preset: unknown, blendTime: number): void;
     setRendererSize(width: number, height: number, opts?: VisualizerOptions): void;
     render(): void;
+    /**
+     * Internals (not public API): after render(), the current preset's per-frame equation outputs
+     * (zoom, rot, warp, decay, wave_mode, ...). Read defensively.
+     */
+    renderer?: { presetEquationRunner?: { mdVSFrame?: Record<string, number> } };
   }
 
   export interface Butterchurn {

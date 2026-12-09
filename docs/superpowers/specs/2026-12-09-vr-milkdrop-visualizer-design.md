@@ -151,7 +151,10 @@ The user does not have a headset yet. Testing is split accordingly:
 ## 9. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,
-  mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). Beyond that: MilkDrop-style feedback/warp in true 3D. Idea worth
+  mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). The 3D layers also follow a
+  preset **mood**: flow, swirl, trail length, wobble and wave style read from Butterchurn's per-frame preset
+  values (internal, not public API, read in `DomeLayer.presetFrame()`), and a three-colour palette sampled
+  from the dome image. Beyond that: MilkDrop-style feedback/warp in true 3D. Idea worth
   investigating: drive 3D parameters from Butterchurn's per-frame preset equation
   outputs (zoom, rotation, colour, wave), so each preset gives the 3D scene its own
   character.

@@ -7,9 +7,21 @@ vec3 hsv2rgb(vec3 c) {
 }
 `;
 
+/** The preset mood's three colours, cycled smoothly by a float. Shared by every 3D layer's shader. */
+export const PALETTE_GLSL = /* glsl */ `
+uniform vec3 uPalette[3];
+vec3 paletteColor(float t) {
+  float x = fract(t) * 3.0;
+  vec3 a = x < 1.0 ? uPalette[0] : x < 2.0 ? uPalette[1] : uPalette[2];
+  vec3 b = x < 1.0 ? uPalette[1] : x < 2.0 ? uPalette[2] : uPalette[0];
+  return mix(a, b, smoothstep(0.0, 1.0, fract(x)));
+}
+`;
+
 /**
  * All per-particle motion lives here; JS only updates uniforms.
- * Comfort: swirl ≤ 8°/s (speed ≤ 1), radius factor clamped to 0.94..1.06.
+ * Comfort: swirl ≤ 8°/s (speed ≤ 1, |d(uSwirlPhase)/dt| ≤ 1), radius ≥ 3 m with its factor clamped
+ * to 0.94..1.06, and the in/out drift (uFlowPhase) is limited to 0.6 m/s by the layer.
  */
 export const PARTICLE_VERTEX_SHADER = /* glsl */ `
 uniform float uTime;
@@ -19,6 +31,9 @@ uniform float uTreble;
 uniform float uPulse;
 uniform float uPixelScale;
 uniform float uHueShift;
+uniform float uSwirlPhase; // integrated swirl, in units of the base rate
+uniform float uFlowPhase;  // metres drifted outward (wraps over the shell)
+uniform float uWobble;
 
 attribute float radius;
 attribute float theta;
@@ -29,13 +44,16 @@ attribute float hue;
 
 varying vec3 vColor;
 
-${HSV2RGB_GLSL}
+${PALETTE_GLSL}
 
 void main() {
-  float th = theta + uTime * speed * radians(8.0);
+  float th = theta + uSwirlPhase * speed * radians(8.0);
+  // Drift in or out with the preset's zoom, wrapping within the 3..30 m shell.
+  float r0 = 3.0 + mod(radius - 3.0 + uFlowPhase, 27.0);
+  float edgeFade = smoothstep(3.0, 4.5, r0) * (1.0 - smoothstep(27.0, 30.0, r0)); // hide the wrap
   float k = clamp(1.0 + 0.04 * uBass * sin(phase + uTime) + 0.06 * uPulse, 0.94, 1.06);
-  float r = radius * k;
-  float ph = phi + 0.05 * sin(uTime * 0.3 + phase);
+  float r = r0 * k;
+  float ph = phi + (0.05 + 0.1 * uWobble) * sin(uTime * 0.3 + phase);
 
   vec3 p = vec3(r * sin(ph) * cos(th), r * cos(ph), r * sin(ph) * sin(th));
   vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
@@ -46,7 +64,7 @@ void main() {
   gl_PointSize = clamp(size * uPixelScale / max(-mvPosition.z, 0.001), 1.0, 48.0);
 
   float value = 0.35 + 0.65 * (0.4 * uMid + 0.6 * uPulse);
-  vColor = hsv2rgb(vec3(fract(hue + uHueShift), 0.7, value));
+  vColor = paletteColor(hue + uHueShift) * value * edgeFade;
 }
 `;
 

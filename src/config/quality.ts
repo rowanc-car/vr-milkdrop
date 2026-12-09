@@ -5,6 +5,8 @@ export interface Quality {
   framebufferScale: number;
   hud: boolean;
   ribbons: boolean;
+  /** 3D layers take their colours and motion from the current preset. */
+  mood: boolean;
   particles: number; // 0 disables the particle layer
 }
 
@@ -14,6 +16,7 @@ export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
   framebufferScale: 1.0,
   hud: true,
   ribbons: true,
+  mood: true,
   particles: 20000,
 });
 
@@ -47,6 +50,10 @@ export function parseQuality(search: string): Quality {
   const ribbons = p.get('ribbons');
   if (ribbons === '0') q.ribbons = false;
   else if (ribbons === '1') q.ribbons = true;
+
+  const mood = p.get('mood');
+  if (mood === '0') q.mood = false;
+  else if (mood === '1') q.mood = true;
 
   return q;
 }
