@@ -2,15 +2,20 @@ import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { AudioEngine } from './audio/AudioEngine';
 import { AudioFeatures } from './audio/AudioFeatures';
 import { parseQuality } from './config/quality';
+import { ActionBus } from './input/actions';
 import { DesktopLook } from './input/DesktopLook';
+import { DesktopPointer } from './input/DesktopPointer';
 import { bindKeyboard } from './input/keyboard';
+import { XRControls } from './input/XRControls';
 import { DomeLayer } from './layers/DomeLayer';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './layers/Layer';
 import { ParticleLayer } from './layers/ParticleLayer';
 import { ShapesLayer } from './layers/ShapesLayer';
+import { Favourites, type StorageLike } from './presets/Favourites';
 import { PresetManager } from './presets/PresetManager';
 import { PerfHud } from './ui/PerfHud';
 import { StartScreen } from './ui/StartScreen';
+import { WristMenu, type MenuState } from './ui/WristMenu';
 
 const NO_WEBGL2 = "This browser doesn't support WebGL 2.";
 
@@ -34,6 +39,35 @@ let presetManager: PresetManager | undefined;
 let features: AudioFeatures | undefined;
 let hud: PerfHud | undefined;
 let look: DesktopLook | undefined;
+let xrControls: XRControls | undefined;
+
+// ---- Controls: input → Action → bus → handlers (raw input never touches visuals/audio) ----
+
+const bus = new ActionBus();
+const menu = new WristMenu(scene);
+const favourites = new Favourites(safeLocalStorage());
+let favouritesOnly = false;
+const menuState: MenuState = { presetName: '', trackName: '', isFavourite: false, favouritesOnly: false, playing: false };
+
+function refreshPool(): void {
+  presetManager?.setPool(favouritesOnly ? favourites.list() : null);
+}
+
+bus.on('nextPreset', () => presetManager?.next());
+bus.on('prevPreset', () => presetManager?.prev());
+bus.on('togglePlay', () => audio.togglePlay());
+bus.on('nextTrack', () => audio.nextTrack());
+bus.on('toggleMenu', () => menu.toggle(camera));
+bus.on('favourite', () => {
+  const name = presetManager?.currentName;
+  if (!name) return;
+  favourites.toggle(name);
+  if (favouritesOnly) refreshPool();
+});
+bus.on('toggleFavouritesOnly', () => {
+  favouritesOnly = !favouritesOnly;
+  refreshPool();
+});
 
 // ---- Start screen wiring ----
 
@@ -64,20 +98,14 @@ if (hasWebGL2()) {
   renderer.xr.enabled = true;
   app.appendChild(renderer.domElement);
   look = new DesktopLook(camera, renderer.domElement);
+  new DesktopPointer(renderer.domElement, camera, menu, bus, () => mode === 'desktop');
+  xrControls = new XRControls(renderer, scene, camera, bus, menu);
   addEventListener('resize', onResize);
 } else {
   screen.setFatal(NO_WEBGL2);
 }
 
-bindKeyboard(
-  {
-    prevPreset: () => presetManager?.prev(),
-    nextPreset: () => presetManager?.next(),
-    togglePlay: () => audio.togglePlay(),
-    nextTrack: () => audio.nextTrack(),
-  },
-  () => mode === 'desktop',
-);
+bindKeyboard(bus, () => mode === 'desktop');
 
 screen.onDesktopPreview(() => {
   void (async () => {
@@ -87,6 +115,7 @@ screen.onDesktopPreview(() => {
       await audioReady;
       if (!(await begin())) return;
       mode = 'desktop';
+      menu.hide();
       camera.position.copy(VIEWER_CENTER); // an ended XR session leaves the last head pose here
       look?.setEnabled(true);
       screen.hide();
@@ -118,6 +147,7 @@ screen.onEnterVR(() => {
       renderer.xr.setFramebufferScaleFactor(quality.framebufferScale);
       await renderer.xr.setSession(session);
       mode = 'vr';
+      menu.hide();
       look?.setEnabled(false);
       screen.hide();
     } catch (err) {
@@ -164,6 +194,7 @@ async function begin(): Promise<boolean> {
     layers.push(shapes);
     presetManager = new PresetManager(presets, (p, blend) => dome.loadPreset(p, blend));
     presetManager.start();
+    refreshPool();
     features = new AudioFeatures(audio.analyser, () => audio.isPlaying);
     hud = new PerfHud(camera, quality.hud);
   }
@@ -174,6 +205,7 @@ async function begin(): Promise<boolean> {
 
 function onSessionEnd(): void {
   audio.pause();
+  menu.hide();
   mode = 'start';
   renderer?.setAnimationLoop(null);
   onResize();
@@ -194,15 +226,29 @@ function startLoop(): void {
   renderer?.setAnimationLoop(frame);
 }
 
-function frame(time: number): void {
+function frame(time: number, xrFrame?: XRFrame): void {
   if (!renderer || !features || !presetManager || !hud) return;
   const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
   last = time;
+  if (mode === 'vr') xrControls?.update(xrFrame);
   const snapshot = features.read(dt);
   presetManager.update(dt);
+  updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
   hud.update(dt);
   renderer.render(scene, camera);
+}
+
+/** Cheap: WristMenu only redraws when a field actually changed. */
+function updateMenuState(): void {
+  if (!menu.visible || !presetManager) return;
+  const name = presetManager.currentName ?? '';
+  menuState.presetName = name;
+  menuState.trackName = audio.currentTrackName ?? '';
+  menuState.isFavourite = name !== '' && favourites.has(name);
+  menuState.favouritesOnly = favouritesOnly;
+  menuState.playing = audio.isPlaying;
+  menu.setState(menuState);
 }
 
 function onResize(): void {
@@ -219,6 +265,18 @@ function hasWebGL2(): boolean {
     return !!document.createElement('canvas').getContext('webgl2');
   } catch {
     return false;
+  }
+}
+
+/** localStorage, or an in-memory stand-in when it's unavailable (private mode, blocked storage). */
+function safeLocalStorage(): StorageLike {
+  try {
+    const s = window.localStorage;
+    s.getItem('vrmd.favourites');
+    return s;
+  } catch {
+    const mem = new Map<string, string>();
+    return { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v) };
   }
 }
 

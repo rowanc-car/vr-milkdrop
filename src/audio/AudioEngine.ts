@@ -47,6 +47,10 @@ export class AudioEngine {
     return this.playlist.length;
   }
 
+  get currentTrackName(): string | undefined {
+    return this.playlist.current()?.name;
+  }
+
   get isPlaying(): boolean {
     return !this.el.paused && !this.el.ended;
   }

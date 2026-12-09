@@ -16,6 +16,7 @@ export class PresetManager {
   private readonly blend: number;
   private position = -1;
   private timer = 0;
+  private pool: Set<string> | null = null;
 
   constructor(
     private readonly presets: Record<string, unknown>,
@@ -42,6 +43,15 @@ export class PresetManager {
     if (this.timer >= this.interval) this.next();
   }
 
+  /**
+   * Restrict cycling to `names` (null = all presets). Unknown names are ignored; a pool with no known
+   * names behaves like null. The current preset stays until the next advance.
+   */
+  setPool(names: string[] | null): void {
+    const known = new Set((names ?? []).filter((n) => Object.hasOwn(this.presets, n)));
+    this.pool = known.size > 0 ? known : null;
+  }
+
   next(): void {
     this.step(1, this.blend);
   }
@@ -56,11 +66,11 @@ export class PresetManager {
     if (n === 0) return;
     let pos = this.position < 0 && dir < 0 ? 0 : this.position;
     let attempts = 0;
-    // Visit each preset at most once per call; bad ones are skipped without counting.
+    // Visit each preset at most once per call; bad and out-of-pool ones are skipped without counting.
     for (let visited = 0; visited < n && attempts < MAX_ATTEMPTS; visited++) {
       pos = (((pos + dir) % n) + n) % n;
       const name = this.order[pos];
-      if (this.bad.has(name)) continue;
+      if (this.bad.has(name) || (this.pool && !this.pool.has(name))) continue;
       attempts++;
       try {
         this.load(this.presets[name], blend);

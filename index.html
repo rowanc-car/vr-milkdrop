@@ -19,6 +19,7 @@
       button:disabled { opacity: 0.4; cursor: default; }
       button[hidden] { display: none; }
       #track-count { color: #aaa; }
+      .hint { color: #8f88a8; font-size: 0.85rem; line-height: 1.4; }
       #message { min-height: 1.4em; color: #ff9a9a; white-space: pre-line; }
     </style>
   </head>
@@ -35,6 +36,7 @@
         <button id="enter-vr" type="button" hidden disabled>Enter VR</button>
         <button id="desktop-preview" class="secondary" type="button" disabled>Desktop preview</button>
         <div id="message" role="status"></div>
+        <div class="hint">Keys: drag to look · ←/→ preset · Space play/pause · N next track · M menu · F favourite · O favourites only. VR: flick a stick or pinch-swipe for presets; A/X or left palm up opens the menu.</div>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

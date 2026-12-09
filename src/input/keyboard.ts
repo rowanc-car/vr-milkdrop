@@ -1,32 +1,28 @@
-export interface KeyboardActions {
-  prevPreset(): void;
-  nextPreset(): void;
-  togglePlay(): void;
-  nextTrack(): void;
-}
+import type { Action, ActionSink } from './actions';
 
-/** Desktop-only shortcuts: ←/→ preset, Space play/pause, N next track. Returns an unbind function. */
-export function bindKeyboard(actions: KeyboardActions, isActive: () => boolean): () => void {
+/** Desktop-only shortcuts (keys are matched case-insensitively). */
+export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
+  ArrowLeft: 'prevPreset',
+  ArrowRight: 'nextPreset',
+  ' ': 'togglePlay',
+  n: 'nextTrack',
+  f: 'favourite',
+  m: 'toggleMenu',
+  o: 'toggleFavouritesOnly',
+};
+
+/**
+ * ←/→ preset, Space play/pause, N next track, F favourite, M menu, O favourites only.
+ * Emits Actions to the bus. Returns an unbind function.
+ */
+export function bindKeyboard(bus: ActionSink, isActive: () => boolean): () => void {
   const onKey = (e: KeyboardEvent): void => {
     if (!isActive() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    switch (e.key) {
-      case 'ArrowLeft':
-        actions.prevPreset();
-        break;
-      case 'ArrowRight':
-        actions.nextPreset();
-        break;
-      case ' ':
-        actions.togglePlay();
-        break;
-      case 'n':
-      case 'N':
-        actions.nextTrack();
-        break;
-      default:
-        return;
-    }
+    const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const action = Object.hasOwn(KEY_ACTIONS, key) ? KEY_ACTIONS[key] : undefined;
+    if (!action) return;
     e.preventDefault();
+    bus.emit(action);
   };
   window.addEventListener('keydown', onKey);
   return () => window.removeEventListener('keydown', onKey);

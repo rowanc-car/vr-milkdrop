@@ -130,4 +130,71 @@ describe('PresetManager', () => {
     expect(load).not.toHaveBeenCalled();
     expect(pm.currentName).toBeUndefined();
   });
+
+  describe('pool', () => {
+    // ORDER = b c d a
+    it('only visits pool members when cycling forwards and backwards', () => {
+      const { pm } = make();
+      pm.start(); // b
+      pm.setPool(['a', 'c']);
+      pm.next();
+      expect(pm.currentName).toBe('c');
+      pm.next();
+      expect(pm.currentName).toBe('a');
+      pm.next();
+      expect(pm.currentName).toBe('c');
+      pm.prev();
+      expect(pm.currentName).toBe('a');
+    });
+
+    it('does not jump when the current preset leaves the pool; the next advance picks a member', () => {
+      const { pm, calls } = make();
+      pm.start(); // b
+      pm.setPool(['d']);
+      expect(pm.currentName).toBe('b');
+      expect(calls).toHaveLength(1);
+      pm.next();
+      expect(pm.currentName).toBe('d');
+      pm.next();
+      expect(pm.currentName).toBe('d'); // single-member pool reloads itself
+    });
+
+    it('auto-advance respects the pool', () => {
+      const { pm } = make({ interval: 1 });
+      pm.start();
+      pm.setPool(['a']);
+      pm.update(1.1);
+      expect(pm.currentName).toBe('a');
+    });
+
+    it('null, an empty pool, or a pool with no known presets means all presets', () => {
+      for (const pool of [null, [], ['zzz']]) {
+        const { pm } = make();
+        pm.start();
+        pm.setPool(['a']);
+        pm.setPool(pool);
+        pm.next();
+        expect(pm.currentName).toBe('c');
+      }
+    });
+
+    it('ignores unknown names inside the pool', () => {
+      const { pm } = make();
+      pm.start();
+      pm.setPool(['zzz', 'd']);
+      pm.next();
+      expect(pm.currentName).toBe('d');
+    });
+
+    it('bad presets in the pool are still skipped', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const { pm } = make({ bad: ['c'] });
+      pm.start();
+      pm.setPool(['c', 'a']);
+      pm.next();
+      expect(pm.currentName).toBe('a');
+      pm.next();
+      expect(pm.currentName).toBe('a');
+    });
+  });
 });
