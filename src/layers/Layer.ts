@@ -1,6 +1,12 @@
-import type { Camera, Scene, WebGLRenderer } from 'three';
+import { Vector3, type Camera, type Scene, type WebGLRenderer } from 'three';
 import type { AudioSnapshot } from '../audio/types';
 import type { Quality } from '../config/quality';
+
+/**
+ * Where the viewer's head is: `local-floor` puts the head ~1.6 m above the origin in VR,
+ * and the desktop camera is placed here too. Layers centre their content on it. Do not mutate.
+ */
+export const VIEWER_CENTER = new Vector3(0, 1.6, 0);
 
 /** What a layer needs from the audio side: the context and the node to tap. */
 export interface LayerAudio {

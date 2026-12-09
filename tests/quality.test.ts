@@ -3,7 +3,7 @@ import { DEFAULT_QUALITY, parseQuality } from '../src/config/quality';
 
 describe('parseQuality', () => {
   it('defaults', () => {
-    expect(parseQuality('')).toEqual({ domeSize: 1024, domeEvery: 1, framebufferScale: 1.0, hud: true });
+    expect(parseQuality('')).toEqual({ domeSize: 1024, domeEvery: 1, framebufferScale: 1.0, hud: true, particles: 20000 });
     expect(parseQuality('?audio=/dev/x.wav')).toEqual(DEFAULT_QUALITY);
   });
 
@@ -42,9 +42,21 @@ describe('parseQuality', () => {
     expect(parseQuality('?hud=maybe').hud).toBe(true);
   });
 
+  it('particles, integer clamped to 0..100000', () => {
+    expect(parseQuality('?particles=5000').particles).toBe(5000);
+    expect(parseQuality('?particles=0').particles).toBe(0);
+    expect(parseQuality('?particles=100000').particles).toBe(100000);
+    expect(parseQuality('?particles=250000').particles).toBe(100000);
+    expect(parseQuality('?particles=-5').particles).toBe(0);
+    expect(parseQuality('?particles=1.5').particles).toBe(20000);
+    expect(parseQuality('?particles=lots').particles).toBe(20000);
+    expect(parseQuality('?particles=').particles).toBe(20000);
+    expect(parseQuality('?particles=1e3').particles).toBe(20000);
+  });
+
   it('combined', () => {
-    expect(parseQuality('?dome=2048&domeEvery=2&scale=1.2&hud=0')).toEqual({
-      domeSize: 2048, domeEvery: 2, framebufferScale: 1.2, hud: false,
+    expect(parseQuality('?dome=2048&domeEvery=2&scale=1.2&hud=0&particles=5000')).toEqual({
+      domeSize: 2048, domeEvery: 2, framebufferScale: 1.2, hud: false, particles: 5000,
     });
   });
 });

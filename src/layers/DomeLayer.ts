@@ -9,7 +9,7 @@ import {
 } from 'three';
 import butterchurnModule, { type Butterchurn, type Visualizer } from 'butterchurn';
 import type { AudioSnapshot } from '../audio/types';
-import type { Layer, LayerContext } from './Layer';
+import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { DOME_FRAGMENT_SHADER, DOME_VERTEX_SHADER } from './domeMapping';
 
 export const DOME_RADIUS = 50;
@@ -61,6 +61,7 @@ export class DomeLayer implements Layer {
       depthWrite: false,
     });
     const mesh = new Mesh(new SphereGeometry(DOME_RADIUS, 64, 32), material);
+    mesh.position.copy(VIEWER_CENTER);
     mesh.renderOrder = -1;
     mesh.frustumCulled = false;
     this.mesh = mesh;

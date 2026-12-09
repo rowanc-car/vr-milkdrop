@@ -1,0 +1,106 @@
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  MathUtils,
+  Points,
+  ShaderMaterial,
+  Vector2,
+  type Camera,
+  type PerspectiveCamera,
+  type WebGLRenderer,
+} from 'three';
+import { BeatEnvelope } from '../audio/BeatEnvelope';
+import type { AudioSnapshot } from '../audio/types';
+import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
+import { PARTICLE_FRAGMENT_SHADER, PARTICLE_VERTEX_SHADER } from './particleShaders';
+import { makeParticleSeeds } from './particleSeeds';
+
+const XR_PIXEL_SCALE = 700; // per-eye projection isn't known up front; a sensible constant
+const HUE_DRIFT = 0.02; // hue cycles per second
+
+/** A swirling cloud of soft additive point sprites; all motion is in the vertex shader. */
+export class ParticleLayer implements Layer {
+  private points?: Points<BufferGeometry, ShaderMaterial>;
+  private renderer?: WebGLRenderer;
+  private camera?: Camera;
+  private readonly envelope = new BeatEnvelope();
+  private readonly bufferSize = new Vector2();
+  private time = 0;
+  private enabled = true;
+
+  async init(ctx: LayerContext): Promise<void> {
+    this.renderer = ctx.renderer;
+    this.camera = ctx.camera;
+    const count = ctx.quality.particles;
+    const seeds = makeParticleSeeds(count);
+
+    const geometry = new BufferGeometry();
+    // three needs a position attribute to size the draw call; the shader ignores it.
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(count * 3), 3));
+    geometry.setAttribute('radius', new BufferAttribute(seeds.radius, 1));
+    geometry.setAttribute('theta', new BufferAttribute(seeds.theta, 1));
+    geometry.setAttribute('phi', new BufferAttribute(seeds.phi, 1));
+    geometry.setAttribute('speed', new BufferAttribute(seeds.speed, 1));
+    geometry.setAttribute('phase', new BufferAttribute(seeds.phase, 1));
+    geometry.setAttribute('hue', new BufferAttribute(seeds.hue, 1));
+
+    const material = new ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uBass: { value: 0 },
+        uMid: { value: 0 },
+        uTreble: { value: 0 },
+        uPulse: { value: 0 },
+        uPixelScale: { value: XR_PIXEL_SCALE },
+        uHueShift: { value: 0 },
+      },
+      vertexShader: PARTICLE_VERTEX_SHADER,
+      fragmentShader: PARTICLE_FRAGMENT_SHADER,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+    });
+
+    const points = new Points(geometry, material);
+    points.position.copy(VIEWER_CENTER);
+    points.frustumCulled = false; // positions are computed on the GPU
+    points.renderOrder = 0;
+    this.points = points;
+    ctx.scene.add(points);
+  }
+
+  update(dt: number, audio: AudioSnapshot): void {
+    if (!this.enabled || !this.points) return;
+    this.time += dt;
+    const u = this.points.material.uniforms;
+    u.uTime.value = this.time;
+    u.uBass.value = audio.bass;
+    u.uMid.value = audio.mid;
+    u.uTreble.value = audio.treble;
+    u.uPulse.value = this.envelope.update(dt, audio.beat);
+    u.uHueShift.value = (u.uHueShift.value + dt * HUE_DRIFT) % 1;
+    u.uPixelScale.value = this.pixelScale();
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (this.points) this.points.visible = on;
+  }
+
+  dispose(): void {
+    this.points?.removeFromParent();
+    this.points?.geometry.dispose();
+    this.points?.material.dispose();
+    this.points = undefined;
+  }
+
+  /** Pixels per metre at 1 m: drawingBufferHeight / 2 / tan(fov / 2). Cheap, so done per frame (covers resize). */
+  private pixelScale(): number {
+    const r = this.renderer;
+    const cam = this.camera as PerspectiveCamera | undefined;
+    if (!r || !cam || !cam.isPerspectiveCamera || r.xr.isPresenting) return XR_PIXEL_SCALE;
+    r.getDrawingBufferSize(this.bufferSize);
+    return this.bufferSize.y / 2 / Math.tan(MathUtils.degToRad(cam.fov) / 2);
+  }
+}

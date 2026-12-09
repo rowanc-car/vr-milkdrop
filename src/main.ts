@@ -5,7 +5,9 @@ import { parseQuality } from './config/quality';
 import { DesktopLook } from './input/DesktopLook';
 import { bindKeyboard } from './input/keyboard';
 import { DomeLayer } from './layers/DomeLayer';
-import type { Layer, LayerContext } from './layers/Layer';
+import { VIEWER_CENTER, type Layer, type LayerContext } from './layers/Layer';
+import { ParticleLayer } from './layers/ParticleLayer';
+import { ShapesLayer } from './layers/ShapesLayer';
 import { PresetManager } from './presets/PresetManager';
 import { PerfHud } from './ui/PerfHud';
 import { StartScreen } from './ui/StartScreen';
@@ -23,6 +25,7 @@ let mode: Mode = 'start';
 let renderer: WebGLRenderer | undefined;
 const scene = new Scene();
 const camera = new PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 200); // far ≥ 100 for the dome
+camera.position.copy(VIEWER_CENTER); // desktop preview: head height, like local-floor in VR
 scene.add(camera); // so camera-parented children (HUD) render
 
 // Built once, on the first start.
@@ -84,6 +87,7 @@ screen.onDesktopPreview(() => {
       await audioReady;
       if (!(await begin())) return;
       mode = 'desktop';
+      camera.position.copy(VIEWER_CENTER); // an ended XR session leaves the last head pose here
       look?.setEnabled(true);
       screen.hide();
     } catch (err) {
@@ -150,6 +154,14 @@ async function begin(): Promise<boolean> {
       return false;
     }
     layers.push(dome);
+    if (quality.particles > 0) {
+      const particles = new ParticleLayer();
+      await particles.init(ctx);
+      layers.push(particles);
+    }
+    const shapes = new ShapesLayer();
+    await shapes.init(ctx);
+    layers.push(shapes);
     presetManager = new PresetManager(presets, (p, blend) => dome.loadPreset(p, blend));
     presetManager.start();
     features = new AudioFeatures(audio.analyser, () => audio.isPlaying);
