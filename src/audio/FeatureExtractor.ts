@@ -1,4 +1,4 @@
-import type { AudioSnapshot } from './types';
+import type { AudioLevels } from './types';
 
 const ATTACK_RATE = 30; // 1/s when rising
 const RELEASE_RATE = 6; // 1/s when falling
@@ -40,7 +40,7 @@ class Band {
 
 /**
  * PURE: turns a byte frequency spectrum (AnalyserNode.getByteFrequencyData, smoothing 0) into
- * AudioSnapshot fields. Smoothing and beat detection are frame-rate independent.
+ * the numeric AudioSnapshot fields. Smoothing and beat detection are frame-rate independent.
  */
 export class FeatureExtractor {
   private readonly bassBins: BinRange;
@@ -79,7 +79,7 @@ export class FeatureExtractor {
     for (let i = 0; i < HISTORY; i++) this.history.push(new Uint8Array(bassCount));
   }
 
-  process(freq: Uint8Array, dt: number, time: number): AudioSnapshot {
+  process(freq: Uint8Array, dt: number, time: number): AudioLevels {
     const rawBass = mean(freq, this.bassBins);
 
     const flux = this.bassFlux(freq, time);

@@ -6,7 +6,9 @@ export type Action =
   | 'nextTrack'
   | 'toggleMenu'
   | 'favourite'
-  | 'toggleFavouritesOnly';
+  | 'toggleFavouritesOnly'
+  | 'toggleRibbons'
+  | 'cycleDome';
 
 export type ActionHandler = (action: Action) => void;
 

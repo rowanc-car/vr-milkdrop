@@ -10,6 +10,7 @@ import { XRControls } from './input/XRControls';
 import { DomeLayer } from './layers/DomeLayer';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './layers/Layer';
 import { ParticleLayer } from './layers/ParticleLayer';
+import { RibbonsLayer } from './layers/RibbonsLayer';
 import { ShapesLayer } from './layers/ShapesLayer';
 import { Favourites, type StorageLike } from './presets/Favourites';
 import { PresetManager } from './presets/PresetManager';
@@ -40,6 +41,11 @@ let features: AudioFeatures | undefined;
 let hud: PerfHud | undefined;
 let look: DesktopLook | undefined;
 let xrControls: XRControls | undefined;
+let domeLayer: DomeLayer | undefined;
+let ribbons: RibbonsLayer | undefined;
+const DOME_LEVELS = [1, 0.25, 0] as const; // bright → dim backdrop → off
+// Additive ribbons wash out to white over a bright dome, so with ribbons on the dome starts dim.
+let domeLevel = quality.ribbons ? 1 : 0;
 
 // ---- Controls: input → Action → bus → handlers (raw input never touches visuals/audio) ----
 
@@ -63,6 +69,11 @@ bus.on('favourite', () => {
   if (!name) return;
   favourites.toggle(name);
   if (favouritesOnly) refreshPool();
+});
+bus.on('toggleRibbons', () => ribbons?.setEnabled(!ribbons.isEnabled));
+bus.on('cycleDome', () => {
+  domeLevel = (domeLevel + 1) % DOME_LEVELS.length;
+  domeLayer?.setBrightness(DOME_LEVELS[domeLevel]);
 });
 bus.on('toggleFavouritesOnly', () => {
   favouritesOnly = !favouritesOnly;
@@ -184,10 +195,17 @@ async function begin(): Promise<boolean> {
       return false;
     }
     layers.push(dome);
+    domeLayer = dome;
+    dome.setBrightness(DOME_LEVELS[domeLevel]);
     if (quality.particles > 0) {
       const particles = new ParticleLayer();
       await particles.init(ctx);
       layers.push(particles);
+    }
+    if (quality.ribbons) {
+      ribbons = new RibbonsLayer();
+      await ribbons.init(ctx);
+      layers.push(ribbons);
     }
     const shapes = new ShapesLayer();
     await shapes.init(ctx);

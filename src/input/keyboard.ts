@@ -9,10 +9,13 @@ export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
   f: 'favourite',
   m: 'toggleMenu',
   o: 'toggleFavouritesOnly',
+  r: 'toggleRibbons',
+  d: 'cycleDome',
 };
 
 /**
- * ←/→ preset, Space play/pause, N next track, F favourite, M menu, O favourites only.
+ * ←/→ preset, Space play/pause, N next track, F favourite, M menu, O favourites only,
+ * R ribbons on/off, D dome bright → dim → off.
  * Emits Actions to the bus. Returns an unbind function.
  */
 export function bindKeyboard(bus: ActionSink, isActive: () => boolean): () => void {

@@ -4,6 +4,7 @@ export interface Quality {
   domeEvery: 1 | 2;
   framebufferScale: number;
   hud: boolean;
+  ribbons: boolean;
   particles: number; // 0 disables the particle layer
 }
 
@@ -12,6 +13,7 @@ export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
   domeEvery: 1,
   framebufferScale: 1.0,
   hud: true,
+  ribbons: true,
   particles: 20000,
 });
 
@@ -41,6 +43,10 @@ export function parseQuality(search: string): Quality {
   if (particles !== null && /^-?\d+$/.test(particles.trim())) {
     q.particles = Math.min(100000, Math.max(0, Number(particles)));
   }
+
+  const ribbons = p.get('ribbons');
+  if (ribbons === '0') q.ribbons = false;
+  else if (ribbons === '1') q.ribbons = true;
 
   return q;
 }

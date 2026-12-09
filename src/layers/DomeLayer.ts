@@ -58,7 +58,7 @@ export class DomeLayer implements Layer {
     this.texture = texture;
 
     const material = new ShaderMaterial({
-      uniforms: { map: { value: texture } },
+      uniforms: { map: { value: texture }, uBrightness: { value: 1 } },
       vertexShader: DOME_VERTEX_SHADER,
       fragmentShader: DOME_FRAGMENT_SHADER,
       side: BackSide,
@@ -84,6 +84,11 @@ export class DomeLayer implements Layer {
     // Upload must happen in the same task as render(): the canvas has no preserveDrawingBuffer.
     this.visualizer.render();
     this.texture.needsUpdate = true;
+  }
+
+  /** 1 = full, lower dims the dome into a backdrop for the 3D layers. */
+  setBrightness(b: number): void {
+    if (this.mesh) this.mesh.material.uniforms.uBrightness.value = b;
   }
 
   setEnabled(on: boolean): void {

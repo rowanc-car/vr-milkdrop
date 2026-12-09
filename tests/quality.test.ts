@@ -3,7 +3,7 @@ import { DEFAULT_QUALITY, parseQuality } from '../src/config/quality';
 
 describe('parseQuality', () => {
   it('defaults', () => {
-    expect(parseQuality('')).toEqual({ domeSize: 1024, domeEvery: 1, framebufferScale: 1.0, hud: true, particles: 20000 });
+    expect(parseQuality('')).toEqual({ domeSize: 1024, domeEvery: 1, framebufferScale: 1.0, hud: true, particles: 20000, ribbons: true });
     expect(parseQuality('?audio=/dev/x.wav')).toEqual(DEFAULT_QUALITY);
   });
 
@@ -56,7 +56,13 @@ describe('parseQuality', () => {
 
   it('combined', () => {
     expect(parseQuality('?dome=2048&domeEvery=2&scale=1.2&hud=0&particles=5000')).toEqual({
-      domeSize: 2048, domeEvery: 2, framebufferScale: 1.2, hud: false, particles: 5000,
+      domeSize: 2048, domeEvery: 2, framebufferScale: 1.2, hud: false, particles: 5000, ribbons: true,
     });
+  });
+
+  it('ribbons can be turned off', () => {
+    expect(parseQuality('?ribbons=0').ribbons).toBe(false);
+    expect(parseQuality('?ribbons=1').ribbons).toBe(true);
+    expect(parseQuality('?ribbons=maybe').ribbons).toBe(true);
   });
 });

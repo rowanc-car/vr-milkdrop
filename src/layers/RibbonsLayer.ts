@@ -1,0 +1,148 @@
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  DataTexture,
+  DoubleSide,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  LinearFilter,
+  Mesh,
+  RedFormat,
+  ShaderMaterial,
+  UnsignedByteType,
+} from 'three';
+import { BeatEnvelope } from '../audio/BeatEnvelope';
+import type { AudioSnapshot } from '../audio/types';
+import { WAVEFORM_SIZE } from '../audio/waveform';
+import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
+import { RIBBON_FRAGMENT_SHADER, RIBBON_VERTEX_SHADER } from './ribbonShaders';
+import { WaveHistory } from './WaveHistory';
+
+const SEGMENTS = 1024; // around each ring
+const GHOSTS = 8; // copies per ring: the live one plus 7 trails
+const HISTORY_ROWS = 16;
+const HUE_DRIFT = 0.02; // hue cycles per second
+const DEG = Math.PI / 180;
+
+/** radius (m), tilt, yaw, symmetry, hue, spin (rad/s). Nearest ring 4.5 m; spin ≤ 2.3°/s. */
+const RINGS = [
+  { radius: 4.5, tilt: 0, yaw: 0, sym: 3, hue: 0.0, spin: 2.3 * DEG },
+  { radius: 6.5, tilt: 22 * DEG, yaw: 0.6, sym: 2, hue: 0.3, spin: -1.8 * DEG },
+  { radius: 6.5, tilt: -22 * DEG, yaw: 2.2, sym: 2, hue: 0.55, spin: 1.8 * DEG },
+  { radius: 9, tilt: 70 * DEG, yaw: 1.0, sym: 4, hue: 0.8, spin: -1.2 * DEG },
+] as const;
+
+/**
+ * Concept for the full-3D direction: the music's waveform as ribbons of light that ring the
+ * viewer, mirrored kaleidoscope-style, each leaving trails of its recent past further out.
+ */
+export class RibbonsLayer implements Layer {
+  private mesh?: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private texture?: DataTexture;
+  private readonly history = new WaveHistory(WAVEFORM_SIZE, HISTORY_ROWS);
+  private readonly envelope = new BeatEnvelope();
+  private time = 0;
+  private enabled = true;
+
+  async init(ctx: LayerContext): Promise<void> {
+    // One strip, drawn once per (ring, ghost). uv.x runs around the ring, uv.y across the ribbon.
+    const vertexCount = (SEGMENTS + 1) * 2;
+    const uv = new Float32Array(vertexCount * 2);
+    const index = new Uint32Array(SEGMENTS * 6);
+    for (let i = 0; i <= SEGMENTS; i++) {
+      uv.set([i / SEGMENTS, 0, i / SEGMENTS, 1], i * 4);
+    }
+    for (let i = 0; i < SEGMENTS; i++) {
+      const v = i * 2;
+      index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], i * 6);
+    }
+
+    const count = RINGS.length * GHOSTS;
+    const ring = new Float32Array(count * 4);
+    const ghost = new Float32Array(count);
+    const hue = new Float32Array(count);
+    const spin = new Float32Array(count);
+    RINGS.forEach((r, ri) => {
+      for (let g = 0; g < GHOSTS; g++) {
+        const i = ri * GHOSTS + g;
+        ring.set([r.radius, r.tilt, r.yaw, r.sym], i * 4);
+        ghost[i] = g;
+        hue[i] = r.hue;
+        spin[i] = r.spin;
+      }
+    });
+
+    const geometry = new InstancedBufferGeometry();
+    geometry.instanceCount = count;
+    // three needs a position attribute; the shader computes positions itself.
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    geometry.setAttribute('uv', new BufferAttribute(uv, 2));
+    geometry.setIndex(new BufferAttribute(index, 1));
+    geometry.setAttribute('ring', new InstancedBufferAttribute(ring, 4));
+    geometry.setAttribute('ghost', new InstancedBufferAttribute(ghost, 1));
+    geometry.setAttribute('hue', new InstancedBufferAttribute(hue, 1));
+    geometry.setAttribute('spin', new InstancedBufferAttribute(spin, 1));
+
+    const texture = new DataTexture(this.history.data, WAVEFORM_SIZE, HISTORY_ROWS, RedFormat, UnsignedByteType);
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.needsUpdate = true;
+    this.texture = texture;
+
+    const material = new ShaderMaterial({
+      uniforms: {
+        uWave: { value: texture },
+        uHead: { value: 0 },
+        uRows: { value: HISTORY_ROWS },
+        uGhosts: { value: GHOSTS },
+        uTime: { value: 0 },
+        uBass: { value: 0 },
+        uPulse: { value: 0 },
+        uHueShift: { value: 0 },
+      },
+      vertexShader: RIBBON_VERTEX_SHADER,
+      fragmentShader: RIBBON_FRAGMENT_SHADER,
+      blending: AdditiveBlending,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+    });
+
+    const mesh = new Mesh(geometry, material);
+    mesh.position.copy(VIEWER_CENTER);
+    mesh.frustumCulled = false; // positions are computed on the GPU
+    mesh.renderOrder = 2;
+    this.mesh = mesh;
+    ctx.scene.add(mesh);
+  }
+
+  update(dt: number, audio: AudioSnapshot): void {
+    if (!this.enabled || !this.mesh || !this.texture) return;
+    this.time += dt;
+    if (this.history.push(dt, audio.waveform)) this.texture.needsUpdate = true; // 2 KB upload
+    const u = this.mesh.material.uniforms;
+    u.uHead.value = this.history.head;
+    u.uTime.value = this.time;
+    u.uBass.value = audio.bass;
+    u.uPulse.value = this.envelope.update(dt, audio.beat);
+    u.uHueShift.value = (u.uHueShift.value + dt * HUE_DRIFT) % 1;
+  }
+
+  setEnabled(on: boolean): void {
+    this.enabled = on;
+    if (this.mesh) this.mesh.visible = on;
+  }
+
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  dispose(): void {
+    this.mesh?.removeFromParent();
+    this.mesh?.geometry.dispose();
+    this.mesh?.material.dispose();
+    this.texture?.dispose();
+    this.mesh = undefined;
+    this.texture = undefined;
+  }
+}

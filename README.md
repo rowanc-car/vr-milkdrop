@@ -34,6 +34,8 @@ npm run build   # type-check + production build into dist/
 | Next track | N | menu | menu |
 | Favourite this preset | F | menu | menu |
 | Favourites only | O | menu | menu |
+| Ribbons on / off | R | not yet | not yet |
+| Dome: dim → off → bright | D | not yet | not yet |
 
 ## Tuning from the address bar
 
@@ -43,6 +45,7 @@ npm run build   # type-check + production build into dist/
 | `domeEvery` | 1, 2 | 1 | Update the dome every frame, or every second frame |
 | `particles` | 0–100000 | 20000 | Number of particles (0 turns them off) |
 | `scale` | 0.5–1.5 | 1.0 | VR render resolution scale |
+| `ribbons` | 0, 1 | 1 | The light-ribbons 3D concept layer (the dome starts dimmed when it's on) |
 | `hud` | 0, 1 | 1 | Debug readout: FPS, frame time, audio levels, beat count |
 | `audio` | URL list | none | Preload tracks by URL (comma-separated), for development |
 
@@ -62,9 +65,10 @@ The Quest browser needs a secure page for VR. Two ways to reach the dev server:
 ## How it's put together
 
 - `src/audio/`: playback and playlist (`AudioEngine`), and per-frame analysis into an `AudioSnapshot`
-  (bass, mid, treble, volume, beat). Every visual reads only that snapshot.
+  (bass, mid, treble, volume, beat, waveform). Every visual reads only that snapshot.
 - `src/layers/`: the visuals. Each one implements `Layer` (`init`, `update(dt, audio)`, `setEnabled`, `dispose`):
-  `DomeLayer` (Butterchurn on a sphere), `ParticleLayer`, `ShapesLayer`. New visuals are new layers.
+  `DomeLayer` (Butterchurn on a sphere), `ParticleLayer`, `ShapesLayer`, and `RibbonsLayer` (a concept for the
+  full-3D direction: the waveform as rings of light around you, with trails). New visuals are new layers.
 - `src/presets/`: preset cycling and favourites.
 - `src/input/`: all input becomes named actions on an `ActionBus`; nothing else reads raw input.
 - `src/ui/`: start screen, wrist menu, debug HUD.
