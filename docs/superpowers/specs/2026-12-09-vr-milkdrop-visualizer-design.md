@@ -1,0 +1,157 @@
+# VR MilkDrop Visualizer — Design
+
+**Date:** 2026-12-09
+**Target device:** Meta Quest 3 (standalone, runs in the Quest browser via WebXR)
+**Status:** Approved design, pending spec review
+
+## 1. Goal
+
+An immersive music visualizer for the Quest 3, inspired by MilkDrop. The user loads
+their own music, enters VR, and stands inside a sphere of live MilkDrop presets with
+beat-reactive 3D particles and shapes floating between them and the sphere.
+
+The architecture must let a future **full 3D world** (MilkDrop-style warping, feedback
+and colour rebuilt as true 3D) be added as new visual layers without rebuilding the app.
+
+## 2. User experience (v1)
+
+1. User opens a URL in the Quest browser and sees a 2D **Start screen**.
+2. **Load music** opens the system file picker (multi-select, `audio/*`). The chosen
+   files become the playlist, in selection order.
+3. **Enter VR** starts an immersive WebXR session. Audio starts on this tap (browsers
+   require a user gesture before audio can play).
+4. The user is inside a large sphere showing the current MilkDrop preset, mirrored into
+   four quadrants horizontally so there are no visible seams. Distortion near the poles
+   (directly above and below) is accepted.
+5. Between the user and the sphere, GPU particles and glowing shapes react to the
+   audio: bass drives scale/pulse, treble drives sparkle, beats trigger bursts.
+6. Presets auto-advance every 30 s with Butterchurn's blend (2.5 s). Tracks advance
+   automatically; the playlist stops after the last track.
+7. **Controls:**
+   - Thumbstick left/right or a hand pinch-swipe: previous/next preset.
+   - A button (or palm-up gesture with hand tracking): toggle the wrist menu.
+   - **Wrist menu** (left wrist, hidden by default): play/pause, next track,
+     favourite current preset. Selection is by controller ray or hand-pinch ray.
+8. Without WebXR (desktop browser), the same scene runs in **desktop preview mode**:
+   a full-window view, mouse-drag to look around, keyboard shortcuts for the same
+   actions (←/→ preset, space play/pause, N next track, F favourite).
+
+## 3. Architecture
+
+**Stack:** Vite + TypeScript, Three.js (WebXR renderer), `butterchurn`,
+`butterchurn-presets`, Vitest for unit tests.
+
+All visuals read audio only through one data type, `AudioSnapshot`. Every visual is a
+`Layer`. These two interfaces are the seams that let future sources (PC companion,
+microphone) and future visuals (full 3D world) slot in.
+
+```ts
+interface AudioSnapshot {
+  bass: number;     // 0..1, smoothed
+  mid: number;      // 0..1, smoothed
+  treble: number;   // 0..1, smoothed
+  volume: number;   // 0..1, smoothed overall level
+  beat: boolean;    // true on the frame a beat onset is detected
+  time: number;     // seconds since playback started
+}
+
+interface Layer {
+  init(ctx: LayerContext): Promise<void>; // scene, renderer, audio graph
+  update(dt: number, audio: AudioSnapshot): void;
+  setEnabled(on: boolean): void;
+  dispose(): void;
+}
+```
+
+### Units
+
+| Unit | Responsibility | Depends on |
+|---|---|---|
+| `AudioEngine` | Loads `File`s, playlist, play/pause/next/prev. Audio graph: `HTMLAudioElement → MediaElementSource → AnalyserNode → destination`. Exposes the `AudioContext` and source node for Butterchurn. | Web Audio |
+| `AudioFeatures` | Reads the `AnalyserNode` each frame and produces `AudioSnapshot`. Band energy from FFT bins; beat = energy onset above a rolling average with a refractory period. Pure analysis logic is separated from the Web Audio read so it can be unit-tested with synthetic spectra. | `AnalyserNode` |
+| `DomeLayer` | Owns a Butterchurn visualizer rendering into an offscreen canvas (default 1024×1024, configurable). Each frame: `visualizer.render()`, then upload the canvas into a `THREE.CanvasTexture` on an inward-facing sphere. A custom shader does the four-quadrant mirrored UV mapping. | Butterchurn, `PresetManager` |
+| `ParticleLayer` | GPU particle system (`THREE.Points` + custom shader) plus a small set of glowing shapes. Audio drives shader uniforms. Particle count is configurable. | `AudioSnapshot` |
+| `PresetManager` | Preset list from `butterchurn-presets`, auto-cycle timer, next/prev, shuffle, favourites persisted in `localStorage`. If a preset throws when loading, it's skipped and logged. | — |
+| `Controls` | Maps XR controller, hand-tracking and keyboard/mouse input to named actions (`nextPreset`, `prevPreset`, `togglePlay`, `nextTrack`, `toggleMenu`, `favourite`). Layers and the UI subscribe to actions; nothing else reads raw input. | Three.js XR input |
+| `WristMenu` | An in-VR panel drawn to a canvas texture, attached to the left controller/wrist. Hit-testing by ray. | `Controls` |
+| `StartScreen` | 2D HTML: load music, Enter VR / desktop preview, error messages. | `AudioEngine` |
+| `PerfHud` | Debug FPS / frame-time readout, visible in VR (toggle). | — |
+| `main.ts` | Wires units together and owns the render loop (`renderer.setAnimationLoop`). | all |
+
+### Data flow per frame
+
+`AudioEngine` (playing) → `AudioFeatures.read()` → `AudioSnapshot` →
+each enabled `Layer.update(dt, snapshot)` → `renderer.render(scene, camera)`.
+Butterchurn is connected to the same source node and does its own internal analysis.
+
+### Quality settings
+
+One `Quality` config object: dome resolution (512 / 1024 / 2048), dome update rate
+(every frame / every other frame), particle count, XR framebuffer scale. Defaults
+target 72 fps on Quest 3. It can be changed through a URL query string so tuning
+on the headset needs no rebuild.
+
+## 4. Error handling
+
+- File the browser can't decode → skip it, show a short message, continue the playlist.
+- Preset fails to load → skip it, log it, move to the next preset.
+- No WebXR support → hide Enter VR, offer desktop preview.
+- XR session ends unexpectedly → return to the Start screen; playback pauses.
+- No files loaded → Enter VR is disabled.
+
+## 5. Testing
+
+The user does not have a headset yet. Testing is split accordingly:
+
+- **Unit tests (Vitest):** beat detection and band extraction with synthetic spectra,
+  playlist behaviour, preset cycling, shuffle and favourites, and action mapping in `Controls`.
+- **Desktop preview:** run in Chrome and check visuals with screenshots.
+- **Emulated XR:** Meta's Immersive Web Emulator (Chrome extension, Quest 3 profile)
+  for entering VR, controller input and the wrist menu.
+- **On headset (once available):** a short manual checklist per milestone covering
+  frame rate (PerfHud), comfort/scale, audio sync, file picker, and hand-tracking pinches.
+
+## 6. Dev workflow / deployment
+
+- Vite dev server in WSL.
+- **Headset access, wireless:** Cloudflare quick tunnel (`cloudflared tunnel --url`)
+  provides a temporary HTTPS URL. While it's running, anyone who has that random URL
+  can open the dev page.
+- **Headset access, USB alternative:** `adb reverse tcp:5173 tcp:5173` from Windows
+  platform-tools; then open `http://localhost:5173` on the Quest (localhost counts as a
+  secure context).
+- **Release:** static build hosted on GitHub Pages. With music files, no PC is needed at runtime.
+
+## 7. Milestones
+
+1. **Dome in VR:** project scaffold, AudioEngine + AudioFeatures, DomeLayer with
+   mirrored mapping, PresetManager auto-cycle, StartScreen, PerfHud, desktop preview.
+   *Answers the dome texture-copy performance question.*
+2. **3D layer:** ParticleLayer and glowing shapes driven by `AudioSnapshot`.
+3. **Controls and wrist menu:** Controls action mapping, WristMenu, favourites.
+4. **Polish:** seam/blend tuning, shuffle, quality presets after headset testing.
+5. **Spotify via PC companion:** a small PC program captures system audio output
+   (loopback), computes the `AudioSnapshot` fields, and streams them to the headset
+   over WebSocket on the local network. On the headset this becomes a new snapshot
+   source alongside files. Optional: Spotify Web API for now-playing (track name,
+   album art) and playback control in the wrist menu (control requires Premium).
+   Spotify audio can't be analysed in the browser (DRM), and Spotify's audio-analysis
+   API isn't available to new apps, which is why this design uses the companion.
+
+## 8. Known risks
+
+- **Dome texture copy cost:** Butterchurn and Three.js use separate WebGL contexts, so
+  the preset image is uploaded every frame. Mitigations: lower dome resolution, update
+  the dome every other frame. Measured in milestone 1.
+- **Pole distortion** on the sphere mapping: accepted for v1, tune visually.
+- **Performance can't be verified until the headset arrives:** a desktop GPU is far
+  faster than the Quest's, so all heavy settings live in the `Quality` config.
+
+## 9. Future (out of scope for v1)
+
+- **Full 3D world layers:** MilkDrop-style feedback/warp in true 3D. Idea worth
+  investigating: drive 3D parameters from Butterchurn's per-frame preset equation
+  outputs (zoom, rotation, colour, wave), so each preset gives the 3D scene its own
+  character.
+- Microphone audio source.
+- Mixed-reality (passthrough) mode.
