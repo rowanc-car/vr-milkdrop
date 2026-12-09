@@ -19,6 +19,7 @@ export class AudioEngine {
   private _analyser?: AnalyserNode;
   private trackChangeCbs: Array<(name: string | undefined) => void> = [];
   private errorCbs: Array<(message: string) => void> = [];
+  private finished = false; // the last track has played to its end
 
   constructor() {
     this.el = document.createElement('audio');
@@ -71,6 +72,9 @@ export class AudioEngine {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0;
+      // The default -100..-30 dB range pins loud, mastered music at the top of the byte scale.
+      analyser.minDecibels = -85;
+      analyser.maxDecibels = -10;
       source.connect(analyser);
       analyser.connect(ctx.destination);
       this._context = ctx;
@@ -82,6 +86,12 @@ export class AudioEngine {
 
   async play(): Promise<void> {
     if (!this.playlist.current()) return;
+    if (this.finished) {
+      // Play after the playlist has ended starts it again from the top.
+      this.finished = false;
+      this.playlist.restart();
+      this.loadCurrent(false);
+    }
     try {
       await this.el.play();
     } catch (err) {
@@ -101,13 +111,12 @@ export class AudioEngine {
 
   /** Go to the next track; at the end of the playlist, stop. */
   nextTrack(): void {
-    const leaving = this.playlist.current();
-    const next = this.playlist.next();
-    if (!next) {
+    if (!this.playlist.next()) {
       this.el.pause();
+      this.finished = true;
       return;
     }
-    this.release(leaving);
+    // Object URLs are kept until the playlist is replaced, so tracks can be replayed.
     this.loadCurrent(true);
   }
 
@@ -124,6 +133,7 @@ export class AudioEngine {
     for (const t of this.allTracks) this.release(t);
     this.allTracks = tracks;
     this.playlist = new Playlist(tracks);
+    this.finished = false;
     this.loadCurrent(false);
   }
 

@@ -20,8 +20,9 @@ export const DOME_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D map;
 varying vec2 vUv;
 void main() {
-  vec2 st = vec2(abs(fract(vUv.x * 2.0) * 2.0 - 1.0), vUv.y);
-  gl_FragColor = texture2D(map, st);
-  #include <colorspace_fragment>
+  // The texture is uploaded unflipped (flipY = false), so v is flipped here.
+  vec2 st = vec2(abs(fract(vUv.x * 2.0) * 2.0 - 1.0), 1.0 - vUv.y);
+  // Butterchurn's output is already display-ready sRGB: pass it through unchanged.
+  gl_FragColor = vec4(texture2D(map, st).rgb, 1.0);
 }
 `;

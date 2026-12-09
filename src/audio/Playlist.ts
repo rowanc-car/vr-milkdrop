@@ -36,6 +36,11 @@ export class Playlist<T> {
     return this.current();
   }
 
+  /** Back to the first track. */
+  restart(): void {
+    this._index = 0;
+  }
+
   /**
    * Remove a track. If it was the current one, the following track becomes current
    * (or nothing, if it was the last).

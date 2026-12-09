@@ -235,7 +235,7 @@ function frame(time: number, xrFrame?: XRFrame): void {
   presetManager.update(dt);
   updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
-  hud.update(dt);
+  hud.update(dt, snapshot);
   renderer.render(scene, camera);
 }
 

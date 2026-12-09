@@ -5,7 +5,7 @@ import {
   Mesh,
   ShaderMaterial,
   SphereGeometry,
-  SRGBColorSpace,
+  NoColorSpace,
 } from 'three';
 import butterchurnModule, { type Butterchurn, type Visualizer } from 'butterchurn';
 import type { AudioSnapshot } from '../audio/types';
@@ -47,7 +47,11 @@ export class DomeLayer implements Layer {
     this.visualizer.connectAudio(ctx.audio.sourceNode);
 
     const texture = new CanvasTexture(canvas);
-    texture.colorSpace = SRGBColorSpace;
+    // Keep the per-frame upload on the browser's fast GPU-to-GPU path: no flip and no sRGB
+    // conversion on upload (both can force a slow CPU copy). The shader flips v and writes the
+    // preset's display-ready colours straight to the screen instead.
+    texture.colorSpace = NoColorSpace;
+    texture.flipY = false;
     texture.generateMipmaps = false;
     texture.minFilter = LinearFilter;
     texture.magFilter = LinearFilter;

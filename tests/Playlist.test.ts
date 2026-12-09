@@ -87,4 +87,13 @@ describe('Playlist', () => {
     p.remove(0);
     expect(src).toEqual(['a', 'b']);
   });
+
+  it('restart goes back to the first track', () => {
+    const p = new Playlist(['a', 'b', 'c']);
+    p.next();
+    p.next();
+    p.restart();
+    expect(p.index).toBe(0);
+    expect(p.current()).toBe('a');
+  });
 });
