@@ -1,0 +1,39 @@
+/** PURE: quality settings, tunable from the URL query string. */
+export interface Quality {
+  domeSize: 512 | 1024 | 2048;
+  domeEvery: 1 | 2;
+  framebufferScale: number;
+  hud: boolean;
+}
+
+export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
+  domeSize: 1024,
+  domeEvery: 1,
+  framebufferScale: 1.0,
+  hud: true,
+});
+
+export function parseQuality(search: string): Quality {
+  const p = new URLSearchParams(search);
+  const q: Quality = { ...DEFAULT_QUALITY };
+
+  const dome = p.get('dome');
+  if (dome === '512' || dome === '1024' || dome === '2048') {
+    q.domeSize = Number(dome) as Quality['domeSize'];
+  }
+
+  const every = p.get('domeEvery');
+  if (every === '1' || every === '2') q.domeEvery = Number(every) as Quality['domeEvery'];
+
+  const scale = p.get('scale');
+  if (scale !== null && scale.trim() !== '') {
+    const n = Number(scale);
+    if (Number.isFinite(n)) q.framebufferScale = Math.min(1.5, Math.max(0.5, n));
+  }
+
+  const hud = p.get('hud');
+  if (hud === '0') q.hud = false;
+  else if (hud === '1') q.hud = true;
+
+  return q;
+}
