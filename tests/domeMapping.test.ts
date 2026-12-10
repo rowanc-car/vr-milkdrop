@@ -1,42 +1,45 @@
 import { describe, expect, it } from 'vitest';
-import { DOME_FRAGMENT_SHADER, mirrorU } from '../src/layers/domeMapping';
+import { DOME_FRAGMENT_SHADER, DOME_VERTEX_SHADER, mirrorTile } from '../src/layers/domeMapping';
 
 const EPS = 1e-6;
 
-describe('mirrorU', () => {
-  it('is continuous at 0, 0.25, 0.5, 0.75 and 1', () => {
-    for (const u of [0, 0.25, 0.5, 0.75, 1]) {
-      const left = mirrorU(Math.max(0, u - EPS));
-      const right = mirrorU(Math.min(1, u + EPS));
-      expect(Math.abs(left - right)).toBeLessThan(1e-4);
-      expect(Math.abs(mirrorU(u) - left)).toBeLessThan(1e-4);
-    }
-  });
+describe('mirrorTile', () => {
+  for (const tiles of [4, 6, 8]) {
+    it(`${tiles} tiles: continuous at every tile boundary and across the u = 0/1 seam`, () => {
+      for (let i = 0; i <= tiles; i++) {
+        const t = i / tiles;
+        const left = mirrorTile(Math.max(0, t - EPS), tiles);
+        const right = mirrorTile(Math.min(1, t + EPS), tiles);
+        expect(Math.abs(left - right)).toBeLessThan(1e-4);
+      }
+      expect(mirrorTile(0, tiles)).toBeCloseTo(mirrorTile(1, tiles), 6);
+    });
 
-  it('wraps seamlessly: u=0 and u=1 map to the same x', () => {
-    expect(mirrorU(0)).toBeCloseTo(mirrorU(1), 6);
-  });
+    it(`${tiles} tiles: neighbours are mirror images`, () => {
+      for (let i = 1; i < tiles; i++) {
+        const boundary = i / tiles;
+        expect(mirrorTile(boundary - 0.03, tiles)).toBeCloseTo(mirrorTile(boundary + 0.03, tiles), 6);
+      }
+    });
 
-  it('produces four mirrored quadrants', () => {
-    expect(mirrorU(0)).toBeCloseTo(1, 6);
-    expect(mirrorU(0.25)).toBeCloseTo(0, 6);
-    expect(mirrorU(0.5)).toBeCloseTo(1, 6);
-    expect(mirrorU(0.75)).toBeCloseTo(0, 6);
-    // mirror symmetry around each quadrant boundary
-    for (const c of [0.25, 0.5, 0.75]) {
-      expect(mirrorU(c - 0.1)).toBeCloseTo(mirrorU(c + 0.1), 6);
-    }
-  });
+    it(`${tiles} tiles: each tile spans the whole image`, () => {
+      const a = mirrorTile(0, tiles);
+      const b = mirrorTile(1 / tiles, tiles);
+      expect(Math.abs(a - b)).toBeCloseTo(1, 6);
+    });
+  }
 
-  it('stays in 0..1', () => {
+  it('half as many tiles top to bottom need no wrap but stay in 0..1', () => {
     for (let i = 0; i <= 100; i++) {
-      const x = mirrorU(i / 100);
+      const x = mirrorTile(i / 100, 3);
       expect(x).toBeGreaterThanOrEqual(0);
       expect(x).toBeLessThanOrEqual(1);
     }
   });
 
-  it('the GLSL fragment uses the same formula', () => {
-    expect(DOME_FRAGMENT_SHADER).toContain('abs(fract(vUv.x * 2.0) * 2.0 - 1.0)');
+  it('both shaders use the same formula', () => {
+    const formula = 'abs(fract(uv * uTiles * 0.5) * 2.0 - 1.0)';
+    expect(DOME_VERTEX_SHADER).toContain(formula);
+    expect(DOME_FRAGMENT_SHADER).toContain(formula);
   });
 });

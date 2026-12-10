@@ -25,17 +25,20 @@ const HISTORY_ROWS = 16;
 const HUE_DRIFT = 0.02; // palette cycles per second
 const DEG = Math.PI / 180;
 
-/** radius (m), tilt, yaw, symmetry, hue, spin (rad/s). Nearest ring 4.5 m; spin ≤ 2.3°/s. */
+/**
+ * radius (m), height above eye level (m), tilt, yaw, symmetry, palette offset, spin (rad/s).
+ * The rings frame the view (a halo overhead, a ring near the floor, a far arch) and leave eye
+ * level clear for the MilkDrop landscape. Nearest ring 5 m; spin ≤ 2.3°/s.
+ */
 const RINGS = [
-  { radius: 4.5, tilt: 0, yaw: 0, sym: 3, hue: 0.0, spin: 2.3 * DEG },
-  { radius: 6.5, tilt: 22 * DEG, yaw: 0.6, sym: 2, hue: 0.3, spin: -1.8 * DEG },
-  { radius: 6.5, tilt: -22 * DEG, yaw: 2.2, sym: 2, hue: 0.55, spin: 1.8 * DEG },
-  { radius: 9, tilt: 70 * DEG, yaw: 1.0, sym: 4, hue: 0.8, spin: -1.2 * DEG },
+  { radius: 5, height: 2.6, tilt: 0, yaw: 0, sym: 3, hue: 0.0, spin: 2.3 * DEG },
+  { radius: 6, height: -2.4, tilt: 0, yaw: 0.6, sym: 2, hue: 0.4, spin: -1.8 * DEG },
+  { radius: 8.5, height: 0, tilt: 72 * DEG, yaw: 1.0, sym: 4, hue: 0.75, spin: -1.2 * DEG },
 ] as const;
 
 /**
- * Concept for the full-3D direction: the music's waveform as ribbons of light that ring the
- * viewer, mirrored kaleidoscope-style, each leaving trails of its recent past further out.
+ * The music's waveform as ribbons of light that ring the viewer, mirrored kaleidoscope-style,
+ * each leaving trails of its recent past. An accent around the MilkDrop landscape, not a wall.
  */
 export class RibbonsLayer implements Layer {
   private mesh?: Mesh<InstancedBufferGeometry, ShaderMaterial>;
@@ -65,6 +68,7 @@ export class RibbonsLayer implements Layer {
     const ghost = new Float32Array(count);
     const hue = new Float32Array(count);
     const spin = new Float32Array(count);
+    const height = new Float32Array(count);
     RINGS.forEach((r, ri) => {
       for (let g = 0; g < GHOSTS; g++) {
         const i = ri * GHOSTS + g;
@@ -72,6 +76,7 @@ export class RibbonsLayer implements Layer {
         ghost[i] = g;
         hue[i] = r.hue;
         spin[i] = r.spin;
+        height[i] = r.height;
       }
     });
 
@@ -85,6 +90,7 @@ export class RibbonsLayer implements Layer {
     geometry.setAttribute('ghost', new InstancedBufferAttribute(ghost, 1));
     geometry.setAttribute('hue', new InstancedBufferAttribute(hue, 1));
     geometry.setAttribute('spin', new InstancedBufferAttribute(spin, 1));
+    geometry.setAttribute('height', new InstancedBufferAttribute(height, 1));
 
     const texture = new DataTexture(this.history.data, WAVEFORM_SIZE, HISTORY_ROWS, RedFormat, UnsignedByteType);
     texture.minFilter = LinearFilter;

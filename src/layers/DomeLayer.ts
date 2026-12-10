@@ -5,6 +5,8 @@ import {
   Mesh,
   ShaderMaterial,
   SphereGeometry,
+  Vector2,
+  type WebGLRenderer,
   NoColorSpace,
 } from 'three';
 import butterchurnModule, { type Butterchurn, type Visualizer } from 'butterchurn';
@@ -12,9 +14,13 @@ import type { AudioSnapshot } from '../audio/types';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { extractPalette } from '../presets/palette';
 import { DEFAULT_PALETTE, type PresetFrame } from '../presets/PresetMood';
+import { DEPTH_FIELD_SIZE, DepthField } from './DepthField';
 import { DOME_FRAGMENT_SHADER, DOME_VERTEX_SHADER } from './domeMapping';
 
-export const DOME_RADIUS = 50;
+/** Relief radii: the darkest parts of the picture sit at FAR, the brightest rise to NEAR. */
+export const DOME_FAR = 26;
+export const DOME_NEAR = 9;
+const SEGMENTS_AROUND = 384; // ~74k vertices: enough for smooth hills, light for the headset
 const PALETTE_EVERY = 0.25; // s between colour samples of the dome image
 const SAMPLE_SIZE = 8; // px: the image is shrunk to this before reading
 
@@ -24,7 +30,10 @@ function butterchurnApi(): Butterchurn {
   return typeof mod.createVisualizer === 'function' ? mod : (mod.default as Butterchurn);
 }
 
-/** Butterchurn → hidden canvas → CanvasTexture → inward-facing sphere with mirrored mapping. */
+/**
+ * Butterchurn → hidden canvas → CanvasTexture → a sphere around the viewer, tiled kaleidoscope-style
+ * and raised into relief by the picture's own brightness (see domeMapping and DepthField).
+ */
 export class DomeLayer implements Layer {
   private visualizer?: Visualizer;
   private texture?: CanvasTexture;
@@ -32,6 +41,8 @@ export class DomeLayer implements Layer {
   private every: 1 | 2 = 1;
   private frame = 0;
   private enabled = true;
+  private depth?: DepthField;
+  private renderer?: WebGLRenderer;
   private canvas?: HTMLCanvasElement;
   private sampler?: CanvasRenderingContext2D;
   private sampleMood = false;
@@ -75,14 +86,27 @@ export class DomeLayer implements Layer {
     texture.magFilter = LinearFilter;
     this.texture = texture;
 
+    const depth = new DepthField(texture);
+    this.depth = depth;
+    this.renderer = ctx.renderer;
+
     const material = new ShaderMaterial({
-      uniforms: { map: { value: texture }, uBrightness: { value: 1 } },
+      uniforms: {
+        map: { value: texture },
+        uDepth: { value: depth.texture },
+        uDepthTexel: { value: 1 / DEPTH_FIELD_SIZE },
+        uTiles: { value: new Vector2(ctx.quality.tiles, ctx.quality.tiles / 2) },
+        uNear: { value: DOME_NEAR },
+        uFar: { value: DOME_FAR },
+        uRelief: { value: ctx.quality.relief ? 1 : 0 },
+        uBrightness: { value: 1 },
+      },
       vertexShader: DOME_VERTEX_SHADER,
       fragmentShader: DOME_FRAGMENT_SHADER,
       side: BackSide,
-      depthWrite: false,
+      // Solid and depth-tested: ribbons and particles pass behind the hills.
     });
-    const mesh = new Mesh(new SphereGeometry(DOME_RADIUS, 64, 32), material);
+    const mesh = new Mesh(new SphereGeometry(1, SEGMENTS_AROUND, SEGMENTS_AROUND / 2), material);
     mesh.position.copy(VIEWER_CENTER);
     mesh.renderOrder = -1;
     mesh.frustumCulled = false;
@@ -107,6 +131,8 @@ export class DomeLayer implements Layer {
     // Upload must happen in the same task as render(): the canvas has no preserveDrawingBuffer.
     this.visualizer.render();
     this.texture.needsUpdate = true;
+    // Also the first use of the texture this frame, so it uploads right after render() as required.
+    if (this.depth && this.renderer) this.depth.update(this.renderer, dt * this.every);
     this.sinceSample += dt * this.every;
     if (this.sampler && this.canvas && this.sinceSample >= PALETTE_EVERY) {
       this.sinceSample = 0;
@@ -131,6 +157,8 @@ export class DomeLayer implements Layer {
     this.mesh?.geometry.dispose();
     this.mesh?.material.dispose();
     this.texture?.dispose();
+    this.depth?.dispose();
+    this.depth = undefined;
     this.mesh = undefined;
     this.texture = undefined;
     this.visualizer = undefined;

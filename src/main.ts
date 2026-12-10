@@ -44,9 +44,8 @@ let look: DesktopLook | undefined;
 let xrControls: XRControls | undefined;
 let domeLayer: DomeLayer | undefined;
 let ribbons: RibbonsLayer | undefined;
-const DOME_LEVELS = [1, 0.25, 0] as const; // bright → dim backdrop → off
-// Additive ribbons wash out to white over a bright dome, so with ribbons on the dome starts dim.
-let domeLevel = quality.ribbons ? 1 : 0;
+const DOME_LEVELS = [1, 0.35, 0] as const; // bright → dim backdrop → off
+let domeLevel = 0;
 // The current preset's character: `moodTarget` is read from the preset each frame, `mood` eases toward it.
 const mood = createMood();
 const moodTarget = createMood();

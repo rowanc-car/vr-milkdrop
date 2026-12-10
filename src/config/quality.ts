@@ -5,6 +5,10 @@ export interface Quality {
   framebufferScale: number;
   hud: boolean;
   ribbons: boolean;
+  /** Copies of the picture around the horizon (even). More = sharper, more kaleidoscopic. */
+  tiles: 4 | 6 | 8;
+  /** Raise the picture into 3D relief by its brightness. */
+  relief: boolean;
   /** 3D layers take their colours and motion from the current preset. */
   mood: boolean;
   particles: number; // 0 disables the particle layer
@@ -16,6 +20,8 @@ export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
   framebufferScale: 1.0,
   hud: true,
   ribbons: true,
+  tiles: 6,
+  relief: true,
   mood: true,
   particles: 20000,
 });
@@ -50,6 +56,13 @@ export function parseQuality(search: string): Quality {
   const ribbons = p.get('ribbons');
   if (ribbons === '0') q.ribbons = false;
   else if (ribbons === '1') q.ribbons = true;
+
+  const tiles = p.get('tiles');
+  if (tiles === '4' || tiles === '6' || tiles === '8') q.tiles = Number(tiles) as Quality['tiles'];
+
+  const relief = p.get('relief');
+  if (relief === '0') q.relief = false;
+  else if (relief === '1') q.relief = true;
 
   const mood = p.get('mood');
   if (mood === '0') q.mood = false;

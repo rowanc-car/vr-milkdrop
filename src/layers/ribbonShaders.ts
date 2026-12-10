@@ -8,7 +8,7 @@ import { PALETTE_GLSL } from './particleShaders';
  * The preset mood sets the colours, which way the trails drift (in or out), how long they last,
  * the spin, the wobble, and whether the waveform reads as in/out or up/down.
  *
- * Comfort: the nearest ring is 4.5 m; inward trails reach 3.5 m at most and the waveform displaces
+ * Comfort: the nearest ring is 5 m; inward trails reach 3.9 m at most and the waveform displaces
  * by at most 0.5 m; rings turn at ≤ 2.3°/s (|d(uSpinPhase)/dt| ≤ 1).
  */
 export const RIBBON_VERTEX_SHADER = /* glsl */ `
@@ -30,6 +30,7 @@ attribute vec4 ring;   // radius (m), tilt about X (rad), yaw about Y (rad), sym
 attribute float ghost; // 0 = live ribbon, 1.. = older copies
 attribute float hue;   // offset into the palette
 attribute float spin;  // rad/s, signed
+attribute float height; // m above eye level
 
 varying float vSide;
 varying vec3 vColor;
@@ -51,19 +52,19 @@ void main() {
   float r = ring.x * (1.0 + spread + 0.03 * uPulse) + w * mix(0.3, 1.0, uRadial); // ≤ ±0.5 m
   float lift = w * 1.2 * (0.5 + uBass) * mix(1.0, 0.35, uRadial)
     + uWobble * 0.3 * sin(a * 31.4159 + uTime * 1.5 + ring.z);
-  float halfWidth = 0.05 * (1.0 + 2.0 * uBass) * (1.0 + ghost * 0.15);
+  float halfWidth = 0.03 * (1.0 + 1.5 * uBass) * (1.0 + ghost * 0.15);
   vec3 p = vec3(r * cos(th), lift + side * halfWidth, r * sin(th));
 
   float cx = cos(ring.y), sx = sin(ring.y);
   p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);
   float cy = cos(ring.z), sy = sin(ring.z);
-  p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+  p = vec3(p.x * cy + p.z * sy, p.y + height, -p.x * sy + p.z * cy);
 
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 
   float fade = 1.0 - ghost / uGhosts;
   // Short-trail presets (low decay) drop the ghosts quickly; long-trail presets keep them.
-  float brightness = (0.45 + 0.5 * uBass + 0.6 * uPulse) * pow(fade, mix(5.0, 1.2, uTrail));
+  float brightness = (0.3 + 0.35 * uBass + 0.5 * uPulse) * pow(fade, mix(5.0, 1.2, uTrail));
   vColor = paletteColor(hue + a * 0.5 + ghost * 0.03 + uHueShift) * brightness;
 }
 `;
