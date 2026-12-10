@@ -74,6 +74,8 @@ export class DomeLayer implements Layer {
       height: size,
       pixelRatio: 1,
       textureRatio: 1,
+      meshWidth: ctx.quality.mesh,
+      meshHeight: (ctx.quality.mesh * 3) / 4,
     });
     this.visualizer.connectAudio(ctx.audio.sourceNode);
 

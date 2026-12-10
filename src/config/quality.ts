@@ -5,6 +5,8 @@ export interface Quality {
   framebufferScale: number;
   hud: boolean;
   ribbons: boolean;
+  /** Width of MilkDrop's warp grid (height is 3/4 of it). Finer = smoother swirls, more CPU. */
+  mesh: 48 | 64 | 96 | 128;
   /** Copies of the picture around the horizon (even). More = sharper, more kaleidoscopic. */
   tiles: 4 | 6 | 8;
   /** Raise the picture into 3D relief by its brightness. */
@@ -22,6 +24,7 @@ export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
   framebufferScale: 1.0,
   hud: true,
   ribbons: true,
+  mesh: 48,
   tiles: 6,
   relief: true,
   mood: true,
@@ -59,6 +62,9 @@ export function parseQuality(search: string): Quality {
   const ribbons = p.get('ribbons');
   if (ribbons === '0') q.ribbons = false;
   else if (ribbons === '1') q.ribbons = true;
+
+  const mesh = p.get('mesh');
+  if (mesh === '48' || mesh === '64' || mesh === '96' || mesh === '128') q.mesh = Number(mesh) as Quality['mesh'];
 
   const tiles = p.get('tiles');
   if (tiles === '4' || tiles === '6' || tiles === '8') q.tiles = Number(tiles) as Quality['tiles'];

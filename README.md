@@ -57,6 +57,7 @@ npm run build   # demo tracks + type-check + production build into dist/
 | Parameter | Values | Default | What it does |
 |---|---|---|---|
 | `dome` | 512, 1024, 2048 | 1024 | Resolution of the MilkDrop image on the dome |
+| `mesh` | 48, 64, 96, 128 | 48 | MilkDrop's warp grid: finer gives smoother swirls and costs more CPU |
 | `domeEvery` | 1, 2 | 1 | Update the dome every frame, or every second frame |
 | `particles` | 0–100000 | 20000 | Number of particles (0 turns them off) |
 | `scale` | 0.5–1.5 | 1.0 | VR render resolution scale |
@@ -69,6 +70,8 @@ npm run build   # demo tracks + type-check + production build into dist/
 | `audio` | URL list | none | Preload tracks by URL (comma-separated), for development, e.g. `/demo/test-track.wav` |
 
 Example for a struggling headset: `?dome=512&domeEvery=2&particles=5000&scale=0.8`
+
+Best picture on a fast PC: `?dome=2048&mesh=128`
 
 ## On the headset
 
