@@ -9,6 +9,8 @@ export interface Quality {
   tiles: 4 | 6 | 8;
   /** Raise the picture into 3D relief by its brightness. */
   relief: boolean;
+  /** In VR, lower quality automatically when the frame rate drops. */
+  auto: boolean;
   /** 3D layers take their colours and motion from the current preset. */
   mood: boolean;
   particles: number; // 0 disables the particle layer
@@ -23,6 +25,7 @@ export const DEFAULT_QUALITY: Readonly<Quality> = Object.freeze({
   tiles: 6,
   relief: true,
   mood: true,
+  auto: true,
   particles: 20000,
 });
 
@@ -63,6 +66,10 @@ export function parseQuality(search: string): Quality {
   const relief = p.get('relief');
   if (relief === '0') q.relief = false;
   else if (relief === '1') q.relief = true;
+
+  const auto = p.get('auto');
+  if (auto === '0') q.auto = false;
+  else if (auto === '1') q.auto = true;
 
   const mood = p.get('mood');
   if (mood === '0') q.mood = false;

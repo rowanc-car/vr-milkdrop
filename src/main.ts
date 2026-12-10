@@ -2,6 +2,7 @@ import { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { AudioEngine } from './audio/AudioEngine';
 import { AudioFeatures } from './audio/AudioFeatures';
 import { parseQuality } from './config/quality';
+import { QualityGovernor } from './config/QualityGovernor';
 import { ActionBus } from './input/actions';
 import { DesktopLook } from './input/DesktopLook';
 import { DesktopPointer } from './input/DesktopPointer';
@@ -44,6 +45,9 @@ let look: DesktopLook | undefined;
 let xrControls: XRControls | undefined;
 let domeLayer: DomeLayer | undefined;
 let ribbons: RibbonsLayer | undefined;
+let particleLayer: ParticleLayer | undefined;
+// In VR, quality drops a level whenever the headset can't hold its frame rate (see applyQualityLevel).
+let governor: QualityGovernor | undefined;
 const DOME_LEVELS = [1, 0.35, 0] as const; // bright → dim backdrop → off
 let domeLevel = 0;
 // The current preset's character: `moodTarget` is read from the preset each frame, `mood` eases toward it.
@@ -161,6 +165,7 @@ screen.onEnterVR(() => {
       renderer.xr.setFramebufferScaleFactor(quality.framebufferScale);
       await renderer.xr.setSession(session);
       mode = 'vr';
+      governor = quality.auto ? new QualityGovernor(session.frameRate ?? 72, QUALITY_STEPS) : undefined;
       menu.hide();
       look?.setEnabled(false);
       screen.hide();
@@ -205,6 +210,7 @@ async function begin(): Promise<boolean> {
       const particles = new ParticleLayer();
       await particles.init(ctx);
       layers.push(particles);
+      particleLayer = particles;
     }
     if (quality.ribbons) {
       ribbons = new RibbonsLayer();
@@ -252,7 +258,10 @@ function frame(time: number, xrFrame?: XRFrame): void {
   if (!renderer || !features || !presetManager || !hud) return;
   const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
   last = time;
-  if (mode === 'vr') xrControls?.update(xrFrame);
+  if (mode === 'vr') {
+    xrControls?.update(xrFrame);
+    if (governor?.update(dt)) applyQualityLevel(governor.level);
+  }
   const snapshot = features.read(dt);
   presetManager.update(dt);
   updateMenuState();
@@ -265,6 +274,24 @@ function frame(time: number, xrFrame?: XRFrame): void {
   }
   hud.update(dt, snapshot);
   renderer.render(scene, camera);
+}
+
+const QUALITY_STEPS = 4;
+
+/**
+ * Cheaper settings, cheapest-looking losses first. Level 1 halves the cost of the MilkDrop image
+ * (the heaviest part) at the price of a 36 fps picture on a 72 fps world.
+ */
+function applyQualityLevel(level: number): void {
+  if (level >= 1) domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
+  if (level >= 2) particleLayer?.setFraction(0.5);
+  if (level >= 3) ribbons?.setTrails(3);
+  if (level >= 4) {
+    particleLayer?.setFraction(0.2);
+    domeLayer?.setUpdateEvery(3);
+  }
+  if (hud) hud.note = ` Q${level}`;
+  console.info(`Frame rate low: quality level ${level}`);
 }
 
 /** Cheap: WristMenu only redraws when a field actually changed. */
@@ -285,6 +312,25 @@ function onResize(): void {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 }
+
+// Read-only state for automated checks (the Quest emulator test reads it).
+(window as unknown as { __vrmd: unknown }).__vrmd = {
+  get mode() {
+    return mode;
+  },
+  get preset() {
+    return presetManager?.currentName;
+  },
+  get menuVisible() {
+    return menu.visible;
+  },
+  get playing() {
+    return audio.isPlaying;
+  },
+  get qualityLevel() {
+    return governor?.level ?? 0;
+  },
+};
 
 // ---- Helpers ----
 

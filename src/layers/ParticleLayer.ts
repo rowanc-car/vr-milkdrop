@@ -99,6 +99,13 @@ export class ParticleLayer implements Layer {
     }
   }
 
+  /** Draw only this share of the particles (0..1). The governor lowers it on slow headsets. */
+  setFraction(f: number): void {
+    if (!this.points) return;
+    const total = this.points.geometry.getAttribute('position').count;
+    this.points.geometry.setDrawRange(0, Math.max(0, Math.round(total * Math.min(1, f))));
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     if (this.points) this.points.visible = on;

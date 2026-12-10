@@ -38,7 +38,7 @@ export class DomeLayer implements Layer {
   private visualizer?: Visualizer;
   private texture?: CanvasTexture;
   private mesh?: Mesh<SphereGeometry, ShaderMaterial>;
-  private every: 1 | 2 = 1;
+  private every = 1;
   private frame = 0;
   private enabled = true;
   private depth?: DepthField;
@@ -140,6 +140,11 @@ export class DomeLayer implements Layer {
       this.sampler.drawImage(this.canvas, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
       extractPalette(this.sampler.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data, this.palette);
     }
+  }
+
+  /** Update the picture every `n`th frame (1 = every frame). The governor raises it on slow headsets. */
+  setUpdateEvery(n: number): void {
+    this.every = Math.max(1, Math.round(n));
   }
 
   /** 1 = full, lower dims the dome into a backdrop for the 3D layers. */

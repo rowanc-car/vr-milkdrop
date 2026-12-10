@@ -17,6 +17,8 @@ export class PerfHud {
   private frames = 0;
   private elapsed = 0;
   private beats = 0;
+  /** Shown after the frame time, e.g. the governor's quality level. */
+  note = '';
 
   constructor(camera: Camera, visible: boolean) {
     this.canvas = document.createElement('canvas');
@@ -47,7 +49,7 @@ export class PerfHud {
     const ms = (this.elapsed / this.frames) * 1000;
     this.draw(
       `${fps.toFixed(0)} fps`,
-      `${ms.toFixed(1)} ms`,
+      `${ms.toFixed(1)} ms${this.note}`,
       `b ${audio.bass.toFixed(2)} m ${audio.mid.toFixed(2)} t ${audio.treble.toFixed(2)} beats ${this.beats}`,
     );
     this.frames = 0;

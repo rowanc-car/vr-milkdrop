@@ -71,7 +71,7 @@ export class RibbonsLayer implements Layer {
     const height = new Float32Array(count);
     RINGS.forEach((r, ri) => {
       for (let g = 0; g < GHOSTS; g++) {
-        const i = ri * GHOSTS + g;
+        const i = g * RINGS.length + ri; // ghost-major: trimming instances drops the oldest trails first
         ring.set([r.radius, r.tilt, r.yaw, r.sym], i * 4);
         ghost[i] = g;
         hue[i] = r.hue;
@@ -149,6 +149,14 @@ export class RibbonsLayer implements Layer {
       u.uWobble.value = mood.wobble;
       u.uRadial.value = mood.radial;
     }
+  }
+
+  /** Keep only the first `n` copies of each ring (1 = no trails). The governor lowers it on slow headsets. */
+  setTrails(n: number): void {
+    if (!this.mesh) return;
+    const ghosts = Math.min(GHOSTS, Math.max(1, Math.round(n)));
+    this.mesh.geometry.instanceCount = RINGS.length * ghosts;
+    this.mesh.material.uniforms.uGhosts.value = ghosts;
   }
 
   setEnabled(on: boolean): void {
