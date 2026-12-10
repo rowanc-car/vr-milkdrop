@@ -8,7 +8,7 @@ const zeroRng = () => 0;
 // i=3 swap(3,0) -> d b c a; i=2 swap(2,0) -> c b d a; i=1 swap(1,0) -> b c d a
 const ORDER = ['b', 'c', 'd', 'a'];
 
-function make(opts: { interval?: number; blend?: number; bad?: string[] } = {}) {
+function make(opts: { interval?: number; blend?: number; bad?: string[]; rng?: () => number } = {}) {
   const calls: Array<{ name: string; blend: number }> = [];
   const bad = new Set(opts.bad ?? []);
   const load = (preset: unknown, blend: number) => {
@@ -16,8 +16,28 @@ function make(opts: { interval?: number; blend?: number; bad?: string[] } = {}) 
     if (bad.has(id)) throw new Error(`bad preset ${id}`);
     calls.push({ name: id, blend });
   };
-  const pm = new PresetManager(presets, load, { interval: opts.interval, blend: opts.blend, rng: zeroRng });
+  const pm = new PresetManager(presets, load, { interval: opts.interval, blend: opts.blend, rng: opts.rng ?? zeroRng });
   return { pm, calls };
+}
+
+/** Presets shaped like the test ones, for addPresets(). */
+function extra(...ids: string[]): Record<string, unknown> {
+  return Object.fromEntries(ids.map((id) => [id, { id }]));
+}
+
+/**
+ * rng that returns 0 (so the constructor's shuffle gives ORDER) until `script(values)` is called,
+ * after which it replays `values` in a loop.
+ */
+function laterRng(): (() => number) & { script(values: number[]): void } {
+  let values = [0];
+  let i = 0;
+  return Object.assign(() => values[i++ % values.length], {
+    script(v: number[]) {
+      values = v;
+      i = 0;
+    },
+  });
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -195,6 +215,156 @@ describe('PresetManager', () => {
       expect(pm.currentName).toBe('a');
       pm.next();
       expect(pm.currentName).toBe('a');
+    });
+  });
+
+  describe('addPresets', () => {
+    // ORDER = b c d a
+    it('adds only names it does not know yet and returns how many', () => {
+      const { pm } = make();
+      pm.start();
+      expect(pm.addPresets({ ...extra('e', 'f'), a: { id: 'a-from-another-pack' } })).toBe(2);
+      expect(pm.addPresets(extra('e', 'g'))).toBe(1);
+      expect(pm.addPresets({})).toBe(0);
+      expect(pm.order).toHaveLength(7);
+      expect(new Set(pm.order).size).toBe(7);
+      expect([...pm.order].sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+    });
+
+    it('keeps the first copy of a name that is already known', () => {
+      const { pm, calls } = make();
+      pm.start();
+      pm.addPresets({ c: { id: 'c-from-another-pack' } });
+      pm.next();
+      expect(calls.at(-1)?.name).toBe('c');
+    });
+
+    it('does not change or reload the current preset', () => {
+      const rng = laterRng();
+      const { pm, calls } = make({ rng });
+      rng.script([0, 0.5, 0.99]);
+      pm.start();
+      pm.next(); // c
+      pm.addPresets(extra('e', 'f', 'g', 'h'));
+      expect(pm.currentName).toBe('c');
+      expect(calls.map((c) => c.name)).toEqual(['b', 'c']);
+    });
+
+    it('inserts only after the current position, using the rng', () => {
+      const { pm } = make();
+      pm.start();
+      pm.next(); // c, position 1
+      pm.addPresets(extra('e', 'f'));
+      // rng 0 puts each new name straight after the current one.
+      expect(pm.order).toEqual(['b', 'c', 'f', 'e', 'd', 'a']);
+
+      const rng = laterRng();
+      const late = make({ rng });
+      rng.script([0.999]);
+      late.pm.start();
+      late.pm.next(); // c
+      late.pm.addPresets(extra('e', 'f'));
+      // rng → 1 puts each one at the very end.
+      expect(late.pm.order).toEqual(['b', 'c', 'd', 'a', 'e', 'f']);
+    });
+
+    it('never moves the presets up to and including the current one', () => {
+      const rng = laterRng();
+      const { pm } = make({ rng });
+      rng.script([0.1, 0.7, 0.3, 0.9, 0.5, 0]);
+      pm.start();
+      pm.next();
+      pm.next(); // d, position 2
+      pm.addPresets(extra('e', 'f', 'g', 'h', 'i', 'j'));
+      expect(pm.order.slice(0, 3)).toEqual(['b', 'c', 'd']);
+      expect(pm.currentName).toBe('d');
+    });
+
+    it('new presets are reached by next() before the order wraps round', () => {
+      const rng = laterRng();
+      const { pm } = make({ rng });
+      rng.script([0.4, 0.8]);
+      pm.start(); // b
+      pm.addPresets(extra('e', 'f'));
+      const seen: string[] = [];
+      for (let i = 0; i < pm.order.length - 1; i++) {
+        pm.next();
+        seen.push(pm.currentName ?? '');
+      }
+      expect(seen.sort()).toEqual(['a', 'c', 'd', 'e', 'f']);
+      pm.next();
+      expect(pm.currentName).toBe('b'); // then it wraps
+    });
+
+    it('can add before start(); start() then begins at the front of the new order', () => {
+      const { pm, calls } = make();
+      expect(pm.addPresets(extra('e'))).toBe(1);
+      expect(pm.order[0]).toBe('e');
+      pm.start();
+      expect(calls).toEqual([{ name: 'e', blend: 0 }]);
+    });
+
+    it('works on an empty manager', () => {
+      const calls: string[] = [];
+      const pm = new PresetManager({}, (p) => calls.push((p as { id: string }).id), { rng: zeroRng });
+      pm.start();
+      expect(pm.addPresets(extra('e', 'f'))).toBe(2);
+      pm.next();
+      expect(calls).toHaveLength(1);
+      expect(['e', 'f']).toContain(pm.currentName);
+    });
+
+    describe('with a pool', () => {
+      it('new presets outside the pool are not visited', () => {
+        const { pm } = make();
+        pm.start(); // b
+        pm.setPool(['c']);
+        pm.addPresets(extra('e', 'f'));
+        pm.next();
+        expect(pm.currentName).toBe('c');
+        pm.next();
+        expect(pm.currentName).toBe('c');
+      });
+
+      it('a pool name that arrives in a later pack joins the pool', () => {
+        const { pm } = make();
+        pm.start(); // b
+        pm.setPool(['e', 'c']); // 'e' unknown for now
+        pm.next();
+        expect(pm.currentName).toBe('c');
+        pm.addPresets(extra('e')); // rng 0: b c e d a
+        pm.next();
+        expect(pm.currentName).toBe('e');
+        pm.next();
+        expect(pm.currentName).toBe('c');
+      });
+
+      it('a pool of only not-yet-known names means all presets until they arrive', () => {
+        const { pm } = make();
+        pm.start(); // b
+        pm.setPool(['e']);
+        pm.next();
+        expect(pm.currentName).toBe('c'); // behaves like no pool
+        pm.addPresets(extra('e', 'f'));
+        pm.next();
+        expect(pm.currentName).toBe('e');
+        pm.next();
+        expect(pm.currentName).toBe('e');
+      });
+
+      it('clearing the pool after adding visits everything', () => {
+        const { pm } = make();
+        pm.start();
+        pm.setPool(['c']);
+        pm.addPresets(extra('e'));
+        pm.setPool(null);
+        const seen = new Set<string>();
+        for (let i = 0; i < pm.order.length; i++) {
+          pm.next();
+          seen.add(pm.currentName ?? '');
+        }
+        expect([...seen].sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+      });
     });
   });
 });

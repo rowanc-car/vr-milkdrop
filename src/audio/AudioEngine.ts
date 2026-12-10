@@ -1,3 +1,4 @@
+import { micErrorMessage, NO_MIC_API } from './micErrors';
 import { Playlist } from './Playlist';
 
 interface Track {
@@ -6,8 +7,29 @@ interface Track {
   revoke: boolean; // object URL we created and must revoke
 }
 
+/** Where the sound comes from: the playlist, or live input from the microphone. */
+export type AudioSource = 'files' | 'mic';
+
+interface Mic {
+  stream: MediaStream;
+  node: MediaStreamAudioSourceNode;
+}
+
+const MIC_TRACK_NAME = 'Microphone';
+
+// Browser voice processing is built for speech: echo cancellation and noise suppression treat music
+// as noise to remove, and auto gain flattens the dynamics the beat detection looks for.
+const MIC_CONSTRAINTS: MediaStreamConstraints = {
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+};
+
 /**
- * Playback: <audio> → MediaElementAudioSourceNode → AnalyserNode → destination.
+ * Sources and analysis. Every source feeds one GainNode "tap"; the visuals read only the tap.
+ *
+ *   <audio> → MediaElementSource ─┬─→ destination            (heard)
+ *                                 └─→ tap ─→ AnalyserNode     (analysis only, a dead end)
+ *   microphone → MediaStreamSource ─→ tap                     (never to destination: no feedback)
+ *
  * The AudioContext is created lazily in start(), which must run from a user gesture.
  */
 export class AudioEngine {
@@ -15,8 +37,10 @@ export class AudioEngine {
   private playlist = new Playlist<Track>([]);
   private allTracks: Track[] = [];
   private _context?: AudioContext;
-  private _sourceNode?: MediaElementAudioSourceNode;
+  private _tap?: GainNode;
   private _analyser?: AnalyserNode;
+  private mic?: Mic;
+  private micRequest = 0; // bumped to cancel a useMicrophone() still waiting on the permission prompt
   private trackChangeCbs: Array<(name: string | undefined) => void> = [];
   private errorCbs: Array<(message: string) => void> = [];
   private finished = false; // the last track has played to its end
@@ -34,9 +58,10 @@ export class AudioEngine {
     return this._context;
   }
 
+  /** The tap that carries whichever source is active (Butterchurn connects here). */
   get sourceNode(): AudioNode {
-    if (!this._sourceNode) throw new Error('AudioEngine.start() has not been called');
-    return this._sourceNode;
+    if (!this._tap) throw new Error('AudioEngine.start() has not been called');
+    return this._tap;
   }
 
   get analyser(): AnalyserNode {
@@ -48,11 +73,17 @@ export class AudioEngine {
     return this.playlist.length;
   }
 
+  get source(): AudioSource {
+    return this.mic ? 'mic' : 'files';
+  }
+
   get currentTrackName(): string | undefined {
+    if (this.mic) return MIC_TRACK_NAME;
     return this.playlist.current()?.name;
   }
 
   get isPlaying(): boolean {
+    if (this.mic) return true; // live input is always "playing"
     return !this.el.paused && !this.el.ended;
   }
 
@@ -68,23 +99,77 @@ export class AudioEngine {
   async start(): Promise<void> {
     if (!this._context) {
       const ctx = new AudioContext();
-      const source = ctx.createMediaElementSource(this.el);
+      const element = ctx.createMediaElementSource(this.el);
+      const tap = ctx.createGain();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0;
       // The default -100..-30 dB range pins loud, mastered music at the top of the byte scale.
       analyser.minDecibels = -85;
       analyser.maxDecibels = -10;
-      source.connect(analyser);
-      analyser.connect(ctx.destination);
+      element.connect(ctx.destination);
+      element.connect(tap);
+      // Nothing after the tap reaches the speakers, so a microphone on it can't feed back.
+      // (An analyser with no outputs is still processed: browsers pull it themselves.)
+      tap.connect(analyser);
       this._context = ctx;
-      this._sourceNode = source;
+      this._tap = tap;
       this._analyser = analyser;
     }
     if (this._context.state !== 'running') await this._context.resume();
   }
 
+  /**
+   * Switch to live input from the microphone; file playback pauses. Call start() first.
+   * Failures (permission refused, no microphone) are reported through onError and leave the files
+   * as the source, so check `source` afterwards.
+   */
+  async useMicrophone(): Promise<void> {
+    const ctx = this.context;
+    if (this.mic) return;
+    const request = ++this.micRequest;
+    const media = navigator.mediaDevices as MediaDevices | undefined;
+    if (!media?.getUserMedia) {
+      this.emitError(NO_MIC_API);
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      stream = await media.getUserMedia(MIC_CONSTRAINTS);
+    } catch (err) {
+      if (request === this.micRequest) this.emitError(micErrorMessage(err));
+      return;
+    }
+    if (request !== this.micRequest) {
+      // Files were picked, or stopMicrophone() called, while the permission prompt was up.
+      stopTracks(stream);
+      return;
+    }
+    let node: MediaStreamAudioSourceNode;
+    try {
+      node = ctx.createMediaStreamSource(stream);
+    } catch (err) {
+      stopTracks(stream);
+      this.emitError(micErrorMessage(err));
+      return;
+    }
+    node.connect(this.sourceNode);
+    this.el.pause();
+    this.mic = { stream, node };
+  }
+
+  /** Back to the files as the source (paused). Releases the microphone. */
+  stopMicrophone(): void {
+    this.micRequest++;
+    const mic = this.mic;
+    if (!mic) return;
+    this.mic = undefined;
+    mic.node.disconnect();
+    stopTracks(mic.stream);
+  }
+
   async play(): Promise<void> {
+    if (this.mic) return; // live input: there is nothing to start
     if (!this.playlist.current()) return;
     if (this.finished) {
       // Play after the playlist has ended starts it again from the top.
@@ -105,12 +190,14 @@ export class AudioEngine {
   }
 
   togglePlay(): void {
+    if (this.mic) return;
     if (this.isPlaying) this.pause();
     else void this.play();
   }
 
   /** Go to the next track; at the end of the playlist, stop. */
   nextTrack(): void {
+    if (this.mic) return;
     if (!this.playlist.next()) {
       this.el.pause();
       this.finished = true;
@@ -129,6 +216,7 @@ export class AudioEngine {
   }
 
   private setTracks(tracks: Track[]): void {
+    this.stopMicrophone(); // picking music means "play this"
     this.el.pause();
     for (const t of this.allTracks) this.release(t);
     this.allTracks = tracks;
@@ -171,4 +259,8 @@ export class AudioEngine {
       track.revoke = false;
     }
   }
+}
+
+function stopTracks(stream: MediaStream): void {
+  for (const track of stream.getTracks()) track.stop();
 }

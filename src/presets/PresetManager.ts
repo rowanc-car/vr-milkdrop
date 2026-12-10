@@ -11,21 +11,27 @@ const MAX_ATTEMPTS = 10;
 /** Preset order, auto-cycle timer, next/prev, skip-on-error. Knows nothing about Butterchurn. */
 export class PresetManager {
   readonly order: string[];
+  // A Map, not the caller's object: addPresets() grows it, and a preset named "__proto__" stays a preset.
+  private readonly presets = new Map<string, unknown>();
   private readonly bad = new Set<string>();
   private readonly interval: number;
   private readonly blend: number;
+  private readonly rng: () => number;
   private position = -1;
   private timer = 0;
   private pool: Set<string> | null = null;
+  private poolNames: string[] | null = null; // as last requested, so names that arrive later can join
 
   constructor(
-    private readonly presets: Record<string, unknown>,
+    presets: Record<string, unknown>,
     private readonly load: PresetLoader,
     opts: PresetManagerOptions = {},
   ) {
     this.interval = opts.interval ?? 30;
     this.blend = opts.blend ?? 2.5;
-    this.order = shuffle(Object.keys(presets), opts.rng ?? Math.random);
+    this.rng = opts.rng ?? Math.random;
+    for (const name of Object.keys(presets)) this.presets.set(name, presets[name]);
+    this.order = shuffle(Object.keys(presets), this.rng);
   }
 
   get currentName(): string | undefined {
@@ -48,8 +54,30 @@ export class PresetManager {
    * names behaves like null. The current preset stays until the next advance.
    */
   setPool(names: string[] | null): void {
-    const known = new Set((names ?? []).filter((n) => Object.hasOwn(this.presets, n)));
+    this.poolNames = names ? [...names] : null;
+    const known = new Set((names ?? []).filter((n) => this.presets.has(n)));
     this.pool = known.size > 0 ? known : null;
+  }
+
+  /**
+   * Add presets that arrive after startup (lazily loaded packs). Names already known are ignored.
+   * Each new one goes to a random place after the current position, so it comes up before the
+   * order wraps round and the current preset doesn't change. Returns how many were added.
+   */
+  addPresets(presets: Record<string, unknown>): number {
+    let added = 0;
+    for (const name of Object.keys(presets)) {
+      if (this.presets.has(name)) continue;
+      this.presets.set(name, presets[name]);
+      // Uniform over the slots after the current preset (position -1: anywhere).
+      const slots = this.order.length - this.position;
+      const at = this.position + 1 + Math.floor(this.rng() * slots);
+      this.order.splice(at, 0, name);
+      added++;
+    }
+    // A favourites pool may name presets from the pack that just arrived.
+    if (added > 0 && this.poolNames) this.setPool(this.poolNames);
+    return added;
   }
 
   next(): void {
@@ -73,7 +101,7 @@ export class PresetManager {
       if (this.bad.has(name) || (this.pool && !this.pool.has(name))) continue;
       attempts++;
       try {
-        this.load(this.presets[name], blend);
+        this.load(this.presets.get(name), blend);
         this.position = pos;
         return;
       } catch (err) {

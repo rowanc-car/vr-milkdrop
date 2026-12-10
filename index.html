@@ -18,6 +18,9 @@
       button.secondary { background: #333; }
       button:disabled { opacity: 0.4; cursor: default; }
       button[hidden] { display: none; }
+      button.source { font-size: 1rem; background: transparent; color: inherit; border: 1px dashed #888; }
+      button.source[aria-pressed="true"] { border: 1px solid #4cd08a; background: #123a26; }
+      .with-note { display: flex; flex-direction: column; gap: 6px; }
       #track-count { color: #aaa; }
       .hint { color: #8f88a8; font-size: 0.85rem; line-height: 1.4; }
       #message { min-height: 1.4em; color: #ff9a9a; white-space: pre-line; }
@@ -32,6 +35,11 @@
           Load music
           <input id="file-input" type="file" multiple accept="audio/*" />
         </label>
+        <button id="play-demo" class="source" type="button">Play demo track</button>
+        <div class="with-note">
+          <button id="use-mic" class="source" type="button" aria-pressed="false">Use microphone</button>
+          <div class="hint">Plays nothing itself: play music on a speaker and the visuals follow it.</div>
+        </div>
         <div id="track-count">0 tracks</div>
         <button id="enter-vr" type="button" hidden disabled>Enter VR</button>
         <button id="desktop-preview" class="secondary" type="button" disabled>Desktop preview</button>

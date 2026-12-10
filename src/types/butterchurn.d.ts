@@ -42,3 +42,20 @@ declare module 'butterchurn-presets' {
   const presets: ButterchurnPresets;
   export default presets;
 }
+
+// The extra packs in butterchurn-presets/lib/ are UMD bundles of the same shape as the main one
+// (module.exports is a class with a static getPresets()). Loaded lazily by presets/extraPresets.ts.
+declare module 'butterchurn-presets/lib/butterchurnPresetsExtra.min.js' {
+  const presets: import('butterchurn-presets').ButterchurnPresets;
+  export default presets;
+}
+
+declare module 'butterchurn-presets/lib/butterchurnPresetsExtra2.min.js' {
+  const presets: import('butterchurn-presets').ButterchurnPresets;
+  export default presets;
+}
+
+declare module 'butterchurn-presets/lib/butterchurnPresetsMD1.min.js' {
+  const presets: import('butterchurn-presets').ButterchurnPresets;
+  export default presets;
+}

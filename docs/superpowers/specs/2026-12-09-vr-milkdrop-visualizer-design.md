@@ -148,7 +148,25 @@ The user does not have a headset yet. Testing is split accordingly:
 - **Performance can't be verified until the headset arrives:** a desktop GPU is far
   faster than the Quest's, so all heavy settings live in the `Quality` config.
 
-## 9. Future (out of scope for v1)
+## 9. Full-3D direction (added 2026-12-10)
+
+The user's goal moved from "dome plus 3D extras" to an experience as close as possible to the 2D
+visualizer in image quality and interest, in a full 3D environment. Decisions taken:
+
+- **The picture is the world.** The dome is a 74k-vertex sphere displaced toward the viewer (26 m → 9 m)
+  by the picture's brightness, read from `DepthField`: a 128 px, blurred, time-smoothed copy rendered each
+  frame. Presets keep their full image quality and gain real stereo depth. Solid and depth-tested.
+- **Tiling:** 6 mirrored copies around, 3 top to bottom (60° square tiles, ~17 px/degree at 1024 px).
+- **Other layers show the picture too:** particles are coloured by the picture in their direction,
+  crystals mirror it, ribbons frame the view. Colours and motion follow the preset mood.
+- **Sources:** music files, a bundled demo playlist, or the microphone (analysis only, never played back).
+- **Presets:** 395 (the main pack plus three extra packs loaded in the background).
+- **Automatic quality** in VR (`QualityGovernor`): steps down when the frame rate stays under 85% of
+  the headset's rate.
+- **Testing:** `npm run test:xr` runs the VR path in an emulated Quest 3.
+- **Hosting:** GitHub Pages via `.github/workflows/pages.yml`.
+
+## 10. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,
   mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). The 3D layers also follow a

@@ -1,11 +1,13 @@
-// Writes public/dev/test-track.wav and test-track-loud.wav: 30 s, 44.1 kHz, 16-bit mono.
+// Writes public/demo/test-track.wav and test-track-loud.wav: 30 s, 44.1 kHz, 16-bit mono.
 // Node only, no dependencies. The audio itself comes from testTrackSynth.mjs.
+// Runs before `npm run dev` and `npm run build` (predev/prebuild), so the start screen's
+// Play demo track button always has its files, in dev and in dist/demo/.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAMPLE_RATE, SECONDS, renderTestTracks } from './testTrackSynth.mjs';
 
-const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'dev');
+const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'demo');
 const N = SAMPLE_RATE * SECONDS;
 const { samples, loud } = renderTestTracks();
 

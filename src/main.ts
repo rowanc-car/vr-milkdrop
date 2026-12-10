@@ -97,6 +97,37 @@ screen.onFiles((files) => {
   screen.clearMessage();
   audio.setFiles(files);
   screen.setTrackCount(audio.trackCount);
+  screen.setMicOn(false); // picking music leaves microphone mode
+});
+// Made by scripts/make-test-track.mjs into public/demo/. Relative, because the build uses base './'
+// and may be served from a sub-path.
+const DEMO_TRACKS = ['demo/test-track-loud.wav', 'demo/test-track.wav'];
+screen.onDemo(() => {
+  screen.clearMessage();
+  audio.setUrls(DEMO_TRACKS);
+  screen.setTrackCount(audio.trackCount);
+  screen.setMicOn(false);
+});
+screen.onMicrophone(() => {
+  screen.clearMessage();
+  if (audio.source === 'mic') {
+    audio.stopMicrophone();
+    screen.setMicOn(false);
+    return;
+  }
+  void (async () => {
+    screen.setBusy(true);
+    const audioReady = audio.start(); // create the AudioContext inside the gesture
+    try {
+      await audioReady;
+      await audio.useMicrophone(); // refusals and missing devices are reported through onError
+    } catch (err) {
+      fail(err);
+    } finally {
+      screen.setMicOn(audio.source === 'mic');
+      screen.setBusy(false);
+    }
+  })();
 });
 audio.onTrackChange(() => screen.setTrackCount(audio.trackCount));
 audio.onError((msg) => {
@@ -222,6 +253,12 @@ async function begin(): Promise<boolean> {
     layers.push(shapes);
     presetManager = new PresetManager(presets, (p, blend) => dome.loadPreset(p, blend));
     presetManager.start();
+    // ~300 more presets from the extra packs, in the background: startup neither waits for them nor
+    // fails over them. Imported here so none of it is in the startup bundle.
+    const manager = presetManager;
+    import('./presets/extraPresets')
+      .then(({ loadExtraPresets }) => loadExtraPresets(manager))
+      .catch((err) => console.warn("Couldn't load the extra presets", err));
     refreshPool();
     features = new AudioFeatures(audio.analyser, () => audio.isPlaying);
     hud = new PerfHud(camera, quality.hud);
@@ -248,6 +285,8 @@ function fail(err: unknown): void {
 // ---- Render loop ----
 
 let last = 0;
+let lastBass = 0; // for the debug state below
+let beatCount = 0;
 
 function startLoop(): void {
   last = performance.now();
@@ -263,6 +302,8 @@ function frame(time: number, xrFrame?: XRFrame): void {
     if (governor?.update(dt)) applyQualityLevel(governor.level);
   }
   const snapshot = features.read(dt);
+  lastBass = snapshot.bass;
+  if (snapshot.beat) beatCount++;
   presetManager.update(dt);
   updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
@@ -326,6 +367,12 @@ function onResize(): void {
   },
   get playing() {
     return audio.isPlaying;
+  },
+  get bass() {
+    return lastBass;
+  },
+  get beats() {
+    return beatCount;
   },
   get qualityLevel() {
     return governor?.level ?? 0;
