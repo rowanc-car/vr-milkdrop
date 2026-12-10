@@ -94,8 +94,13 @@ async function openInVR(inputMode, extraQuery = '') {
   await press('left', 'x-button');
   check('X closes it', (await state()).menu === false);
 
-  await page.waitForTimeout(9000);
-  check('quality governor steps down at the emulator\'s low frame rate', (await state()).quality >= 1);
+  // Make the page slow on purpose (CPU throttled 20x), so this doesn't depend on the test machine.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 });
+  await page.waitForTimeout(14000);
+  const slowFps = await page.evaluate(() => window.__vrmd.fps);
+  check('quality governor steps down when the frame rate is low', (await state()).quality >= 1, `about ${Math.round(slowFps)} fps`);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 
   await page.evaluate(() => window.xrDevice.activeSession?.end()).catch(() => {});
   await page.waitForTimeout(1500);

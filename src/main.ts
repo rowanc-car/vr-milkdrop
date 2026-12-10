@@ -333,6 +333,7 @@ function fail(err: unknown): void {
 let last = 0;
 let lastBass = 0; // for the debug state below
 let beatCount = 0;
+let smoothedFps = 0;
 
 function startLoop(): void {
   last = performance.now();
@@ -341,7 +342,9 @@ function startLoop(): void {
 
 function frame(time: number, xrFrame?: XRFrame): void {
   if (!renderer || !features || !presetManager || !hud) return;
-  const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
+  const realDt = Math.max(0, (time - last) / 1000);
+  const dt = Math.min(0.1, realDt); // animation never jumps more than 0.1 s
+
   last = time;
   if (mode === 'desktop') {
     if (drift) driftTime += dt;
@@ -355,9 +358,11 @@ function frame(time: number, xrFrame?: XRFrame): void {
   }
   if (mode === 'vr') {
     xrControls?.update(xrFrame);
-    if (governor?.update(dt)) applyQualityLevel(governor.level);
+    // Real time, not the clamped dt: below 10 fps the clamp would slow the governor's own clock.
+    if (governor?.update(Math.min(realDt, 1))) applyQualityLevel(governor.level);
   }
   const snapshot = features.read(dt);
+  if (realDt > 0) smoothedFps += (1 / realDt - smoothedFps) * 0.05;
   lastBass = snapshot.bass;
   if (snapshot.beat) beatCount++;
   if (!domeLayer?.isStreaming) presetManager.update(dt); // no preset changes behind a PC stream
@@ -448,6 +453,9 @@ function onResize(): void {
   /** Feed any MediaStream in as the PC stream (tests use a canvas + oscillator). */
   useStream(stream: MediaStream | null) {
     setPcStream(stream);
+  },
+  get fps() {
+    return smoothedFps;
   },
   get qualityLevel() {
     return governor?.level ?? 0;
