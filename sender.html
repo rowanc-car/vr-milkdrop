@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Stream from PC · VR MilkDrop</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; background: #000; color: #eee; font-family: system-ui, sans-serif; }
+      body { display: flex; justify-content: center; background: radial-gradient(circle at 50% 30%, #241640, #000 70%) fixed; }
+      .panel { display: flex; flex-direction: column; gap: 16px; width: min(560px, calc(100% - 32px)); padding: 32px 0 48px; }
+      h1 { margin: 0; font-weight: 700; letter-spacing: 0.04em; text-align: center; }
+      .lead { margin: 0; text-align: center; color: #bbb; }
+      ol.steps { margin: 0; padding-left: 1.4em; line-height: 1.5; display: flex; flex-direction: column; gap: 8px; }
+      ol.steps b { color: #fff; }
+      .code-box { text-align: center; padding: 18px 12px; border: 1px solid #4a3a78; border-radius: 12px; background: rgba(20, 12, 40, 0.6); }
+      .code-label { color: #8f88a8; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.12em; }
+      .code { font: 700 clamp(2.4rem, 11vw, 4.2rem) / 1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.08em; color: #fff; user-select: all; }
+      #status { min-height: 1.4em; text-align: center; color: #ddd; }
+      #status[data-tone="ok"] { color: #4cd08a; }
+      #status[data-tone="bad"] { color: #ff9a9a; }
+      .request { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid #4cd08a; border-radius: 12px; background: #123a26; text-align: center; }
+      .request[hidden] { display: none; }
+      .request p { margin: 0; }
+      .row { display: flex; gap: 12px; }
+      .row > * { flex: 1; }
+      .warning { padding: 12px 14px; border-radius: 10px; background: #3a2a10; border: 1px solid #c98a2a; color: #ffd28a; line-height: 1.4; }
+      .warning[hidden] { display: none; }
+      #message { min-height: 1.4em; color: #ff9a9a; text-align: center; white-space: pre-line; }
+      #message:empty { display: none; }
+      fieldset { border: 1px solid #333; border-radius: 12px; margin: 0; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+      legend { color: #8f88a8; padding: 0 6px; }
+      .choices { display: flex; gap: 8px; flex-wrap: wrap; }
+      .choices label { flex: 1; min-width: 90px; }
+      .choices input { position: absolute; opacity: 0; pointer-events: none; }
+      .choices span { display: block; padding: 10px; text-align: center; border: 1px dashed #888; border-radius: 10px; cursor: pointer; }
+      .choices input:checked + span { border: 1px solid #4cd08a; background: #123a26; }
+      .choices input:focus-visible + span { outline: 2px solid #7a4dff; outline-offset: 2px; }
+      button { font: inherit; font-size: 1.1rem; padding: 14px; border-radius: 10px; border: 0; cursor: pointer; background: #7a4dff; color: #fff; }
+      button.secondary { background: #333; }
+      button.quiet { font-size: 0.95rem; padding: 10px; background: transparent; color: #bbb; border: 1px solid #333; }
+      button:disabled { opacity: 0.4; cursor: default; }
+      button[hidden] { display: none; }
+      .hint { margin: 0; color: #8f88a8; font-size: 0.85rem; line-height: 1.4; }
+    </style>
+  </head>
+  <body>
+    <main class="panel">
+      <h1>Stream from PC</h1>
+      <p class="lead">Shows this PC's screen in the VR MilkDrop headset app, with the music driving the 3D visuals.</p>
+
+      <ol class="steps">
+        <li>Start <b>MilkDrop</b> full screen and play some music.</li>
+        <li>Click <b>Start sharing</b> below, choose <b>Entire screen</b> and tick <b>Also share system audio</b>.</li>
+        <li>In the headset, choose <b>Stream from PC</b> and type the code shown here.
+          The first time, this page asks whether to allow the headset: click <b>Allow</b>.</li>
+      </ol>
+
+      <section class="code-box" aria-label="Pairing code">
+        <div class="code-label">Code</div>
+        <div id="code" class="code">····-····</div>
+      </section>
+
+      <div id="status" role="status" aria-live="polite"></div>
+
+      <div id="request" class="request" role="alertdialog" aria-labelledby="request-text" hidden>
+        <p id="request-text"></p>
+        <div class="row">
+          <button id="allow" type="button">Allow</button>
+          <button id="deny" class="secondary" type="button">Deny</button>
+        </div>
+        <p class="hint">An allowed headset is remembered and reconnects by itself.</p>
+      </div>
+
+      <div id="no-audio" class="warning" role="alert" hidden>
+        No sound is being shared, so the visuals in the headset won't follow the music.
+        Click Stop sharing, then Start sharing again and tick Also share system audio.
+      </div>
+
+      <div id="message" role="alert"></div>
+
+      <button id="start" type="button">Start sharing</button>
+      <button id="stop" class="secondary" type="button" hidden>Stop sharing</button>
+
+      <fieldset>
+        <legend>Quality</legend>
+        <div class="choices" role="radiogroup" aria-label="Picture size">
+          <label><input type="radio" name="height" value="1080" /><span>1080p</span></label>
+          <label><input type="radio" name="height" value="720" /><span>720p</span></label>
+        </div>
+        <div class="choices" role="radiogroup" aria-label="Frame rate">
+          <label><input type="radio" name="fps" value="60" /><span>60 fps</span></label>
+          <label><input type="radio" name="fps" value="30" /><span>30 fps</span></label>
+        </div>
+        <p class="hint">If the picture in the headset stutters or smears, try 720p or 30 fps.</p>
+      </fieldset>
+
+      <button id="new-code" class="quiet" type="button">New code</button>
+      <p class="hint">
+        A new code also forgets every headset allowed so far. Keep this tab open while streaming;
+        it can stay behind MilkDrop.
+      </p>
+    </main>
+    <script type="module" src="/src/sender.ts"></script>
+  </body>
+</html>

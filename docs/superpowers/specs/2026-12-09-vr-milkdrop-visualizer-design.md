@@ -166,7 +166,21 @@ visualizer in image quality and interest, in a full 3D environment. Decisions ta
 - **Testing:** `npm run test:xr` runs the VR path in an emulated Quest 3.
 - **Hosting:** GitHub Pages via `.github/workflows/pages.yml`.
 
-## 10. Future (out of scope for v1)
+## 10. Stream from PC (added 2026-12-10)
+
+The user's reference for quality is MilkDrop 3.37 on their home-theatre PC. MilkDrop 3 is a Windows/DirectX
+program and can't run on the Quest, so the PC streams it instead:
+
+- `sender.html` on the PC captures the whole screen and system audio (`getDisplayMedia`) and sends them over
+  WebRTC (H264 preferred so the graphics card encodes, 15 Mbps cap, 1080p60 by default).
+- Signalling uses the public PeerJS broker; media is peer-to-peer. Pairing is an 8-character code; unknown
+  headsets need an explicit Allow on the PC and are then remembered.
+- On the headset the stream replaces Butterchurn as the picture (`DomeLayer.setStream`): all materials share
+  one picture uniform, so relief, dust, crystals and palette follow. A 16:9 video is laid out as four 90°
+  copies. The stream's sound is analysed but not played (`AudioEngine.useStream`).
+- This replaces the original "Spotify via PC companion" milestone: any sound the PC plays now works.
+
+## 11. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,
   mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). The 3D layers also follow a

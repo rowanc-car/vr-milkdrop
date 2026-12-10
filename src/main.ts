@@ -16,6 +16,8 @@ import { ShapesLayer } from './layers/ShapesLayer';
 import { Favourites, type StorageLike } from './presets/Favourites';
 import { PresetManager } from './presets/PresetManager';
 import { createMood, easeMood, moodFromFrame } from './presets/PresetMood';
+import { formatCode } from './stream/pairing';
+import { StreamReceiver } from './stream/StreamReceiver';
 import { PerfHud } from './ui/PerfHud';
 import { StartScreen } from './ui/StartScreen';
 import { WristMenu, type MenuState } from './ui/WristMenu';
@@ -104,6 +106,7 @@ screen.setTrackCount(audio.trackCount);
 
 screen.onFiles((files) => {
   screen.clearMessage();
+  stopPcStream();
   audio.setFiles(files);
   screen.setTrackCount(audio.trackCount);
   screen.setMicOn(false); // picking music leaves microphone mode
@@ -113,12 +116,14 @@ screen.onFiles((files) => {
 const DEMO_TRACKS = ['demo/test-track-loud.wav', 'demo/test-track.wav'];
 screen.onDemo(() => {
   screen.clearMessage();
+  stopPcStream();
   audio.setUrls(DEMO_TRACKS);
   screen.setTrackCount(audio.trackCount);
   screen.setMicOn(false);
 });
 screen.onMicrophone(() => {
   screen.clearMessage();
+  stopPcStream();
   if (audio.source === 'mic') {
     audio.stopMicrophone();
     screen.setMicOn(false);
@@ -216,6 +221,37 @@ screen.onEnterVR(() => {
     }
   })();
 });
+
+// ---- Stream from PC: MilkDrop 3 on a PC as the picture and the sound (see src/stream) ----
+
+const receiver = new StreamReceiver(); // PeerJS itself only loads when a connection is first made
+if (receiver.savedCode) screen.setStreamCode(formatCode(receiver.savedCode));
+
+screen.onStream((code) => {
+  screen.clearMessage();
+  if (code === null) {
+    stopPcStream();
+    return;
+  }
+  // Choosing the stream replaces the other sources.
+  if (audio.source === 'mic') {
+    audio.stopMicrophone();
+    screen.setMicOn(false);
+  }
+  receiver.connect(code);
+});
+receiver.onState((state, detail) => {
+  const active = state !== 'idle' && state !== 'error';
+  screen.setStreamStatus(detail, active, state === 'live');
+});
+receiver.onStream((stream) => setPcStream(stream));
+
+function stopPcStream(): void {
+  if (receiver.state === 'idle') return;
+  receiver.disconnect();
+  setPcStream(null);
+  screen.setStreamStatus('', false, false);
+}
 
 // ---- Startup / teardown ----
 

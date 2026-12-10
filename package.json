@@ -10,11 +10,13 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "make-test-track": "node scripts/make-test-track.mjs",
-    "test:xr": "node scripts/xr-check.mjs"
+    "test:xr": "node scripts/xr-check.mjs",
+    "test:stream": "node scripts/stream-check.mjs"
   },
   "dependencies": {
     "butterchurn": "^2.6.7",
     "butterchurn-presets": "^2.4.7",
+    "peerjs": "^1.5.5",
     "three": "^0.187.0"
   },
   "devDependencies": {

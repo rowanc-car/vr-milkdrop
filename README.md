@@ -35,6 +35,30 @@ npm test        # unit tests
 npm run build   # demo tracks + type-check + production build into dist/
 ```
 
+## MilkDrop 3 from a PC, in VR
+
+The headset app can use a PC's screen as its picture, so the real MilkDrop 3 (a Windows program that can't
+run on the Quest) becomes the 3D landscape, and whatever the PC plays drives the beat.
+
+1. **On the PC** (Chrome or Edge): start MilkDrop 3 full screen and play music. Open
+   <https://rowanc-car.github.io/vr-milkdrop/sender.html>, click **Start sharing**, choose **Entire screen**
+   and tick **Also share system audio**. The page shows an 8-character code.
+2. **In the headset:** open the app, choose **Stream from PC**, type the code and press **Connect**.
+3. **On the PC, the first time only:** the sender page asks whether to allow the headset. Click **Allow**.
+   It remembers that headset, and the headset remembers the code.
+4. Press **Enter VR**.
+
+How it connects: a public connection service (PeerJS) introduces the two devices to each other. The picture
+and sound then travel directly between them over the home network. Nothing is sent to a headset that hasn't
+been allowed on the PC, and **New code** on the sender page forgets all headsets.
+
+While streaming, preset changes happen on the PC (MilkDrop's own keys), not in the headset. If the PC stops
+sharing, the headset falls back to its own picture and picks the stream up again when sharing resumes.
+
+`npm run test:stream` (with the dev server running) checks all of this between the sender page and an
+emulated Quest. **Not yet tested for real:** capturing MilkDrop 3 itself, a full-HD stream from the actual
+PC, and playback on a real Quest.
+
 ## Controls
 
 | | Desktop preview | VR controllers | VR hands |
@@ -107,5 +131,7 @@ placement, the microphone and the Quest file picker.
   preset's zoom, rotation, decay, warp and wave mode, and the dome image's dominant colours, which the 3D
   layers use so that a preset change reshapes and recolours the whole scene.
 - `src/input/`: all input becomes named actions on an `ActionBus`; nothing else reads raw input.
+- `src/stream/`: streaming from a PC. `StreamSender` (the PC page, `sender.html`) and `StreamReceiver` (the
+  headset) pair with a code, need approval on the PC, and reconnect on their own.
 - `src/ui/`: start screen, wrist menu, debug HUD.
 - `tests/`: unit tests for the pure logic, plus beat detection run offline against the synthetic tracks.
