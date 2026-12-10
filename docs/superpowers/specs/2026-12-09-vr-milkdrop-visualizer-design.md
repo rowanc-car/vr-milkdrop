@@ -180,7 +180,29 @@ program and can't run on the Quest, so the PC streams it instead:
   copies. The stream's sound is analysed but not played (`AudioEngine.useStream`).
 - This replaces the original "Spotify via PC companion" milestone: any sound the PC plays now works.
 
-## 11. Future (out of scope for v1)
+## 11. Toward MilkDrop 3 in our own engine (started 2026-12-10)
+
+A straight port of MilkDrop 3 was ruled out (DirectX 9, HLSL compiled at runtime, no licence on its repo).
+Instead the browser engine is extended in steps:
+
+1. **Butterchurn 3 beta (WebAssembly preset maths): measured, not adopted.** On a desktop CPU the per-vertex
+   warp maths took 0.83 ms per frame in 2.6.7 and 0.43 ms in the beta at the default 48×36 grid (4.4 vs 2.9 ms
+   at 128×96). On a Quest that is an estimated saving of 1–2 ms per frame. Against that: 1 of 40 presets
+   failed in the WebAssembly path, the per-frame values the preset mood reads are not exposed there,
+   preset loading becomes asynchronous, and only the beta's own preset pack uses it. Revisit if headset
+   measurements show the preset maths is the bottleneck.
+2. **Preset library: done.** The `butterchurn-presets` package (MIT) contains 1,754 converted presets, of
+   which its packs expose 395. `scripts/build-preset-library.mjs` publishes the other 1,338 as static
+   batches of 20; the app feeds them into `PresetManager` in the background (favourites' batches first,
+   then one batch every 20 s). A headless survey of all 1,360 found none that fail and 22 that render black; those are left out at
+   build time (`scripts/preset-blocklist.json`), and `DullDetector` skips and remembers any that stay
+   blank (all black or all white) on the device.
+3. **MilkDrop 3 extras: two done.** Preset changes wait for a beat (up to 4 s past the 30 s interval). Double
+   presets: about 3 in 10 changes start a blend that is held part-way (35–65%), so two presets show at once
+   through Butterchurn's blend pattern; this runs both presets, so the quality governor turns it off first.
+   Not started: more shapes and waves per preset, and MilkDrop 3's own preset format.
+
+## 12. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,
   mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). The 3D layers also follow a

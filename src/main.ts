@@ -14,6 +14,7 @@ import { ParticleLayer } from './layers/ParticleLayer';
 import { RibbonsLayer } from './layers/RibbonsLayer';
 import { ShapesLayer } from './layers/ShapesLayer';
 import { Favourites, type StorageLike } from './presets/Favourites';
+import { DullDetector } from './presets/DullDetector';
 import { PresetManager } from './presets/PresetManager';
 import { createMood, easeMood, moodFromFrame } from './presets/PresetMood';
 import { formatCode } from './stream/pairing';
@@ -66,6 +67,10 @@ const moodTarget = createMood();
 const bus = new ActionBus();
 const menu = new WristMenu(scene);
 const favourites = new Favourites(safeLocalStorage());
+// Presets seen to render black on this device; remembered so they don't come round again.
+const dullPresets = new Favourites(safeLocalStorage(), 'vrmd.dullPresets');
+const dullDetector = new DullDetector();
+let dullWatching: string | undefined;
 let favouritesOnly = false;
 const menuState: MenuState = { presetName: '', trackName: '', isFavourite: false, favouritesOnly: false, playing: false };
 
@@ -297,14 +302,21 @@ async function begin(): Promise<boolean> {
     const shapes = new ShapesLayer();
     await shapes.init(ctx);
     layers.push(shapes);
-    presetManager = new PresetManager(presets, (p, blend) => dome.loadPreset(p, blend));
+    presetManager = new PresetManager(presets, (p, blend, hold) => dome.loadPreset(p, blend, hold), {
+      doubleChance: quality.doubles ? DOUBLE_CHANCE : 0,
+    });
     presetManager.start();
     // ~300 more presets from the extra packs, in the background: startup neither waits for them nor
     // fails over them. Imported here so none of it is in the startup bundle.
     const manager = presetManager;
     import('./presets/extraPresets')
       .then(({ loadExtraPresets }) => loadExtraPresets(manager))
-      .catch((err) => console.warn("Couldn't load the extra presets", err));
+      .catch((err) => console.warn("Couldn't load the extra presets", err))
+      // Then the big library (~1350 more), a batch at a time, favourites' batches first.
+      .then(() => import('./presets/PresetLibrary'))
+      .then(({ PresetLibrary, feedLibrary }) => feedLibrary(manager, new PresetLibrary(), favourites.list()))
+      .catch((err) => console.warn("Couldn't load the preset library", err));
+    manager.markBad(dullPresets.list());
     refreshPool();
     features = new AudioFeatures(audio.analyser, () => audio.isPlaying);
     hud = new PerfHud(camera, quality.hud);
@@ -365,7 +377,10 @@ function frame(time: number, xrFrame?: XRFrame): void {
   if (realDt > 0) smoothedFps += (1 / realDt - smoothedFps) * 0.05;
   lastBass = snapshot.bass;
   if (snapshot.beat) beatCount++;
-  if (!domeLayer?.isStreaming) presetManager.update(dt); // no preset changes behind a PC stream
+  if (!domeLayer?.isStreaming) {
+    presetManager.update(dt, snapshot.beat); // no preset changes behind a PC stream
+    watchForDullPreset(dt, snapshot.volume);
+  }
   updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
   if (quality.mood && domeLayer) {
@@ -390,17 +405,39 @@ function setPcStream(stream: MediaStream | null): void {
   }
 }
 
-const QUALITY_STEPS = 4;
+/** Move on from a preset that stays blank (all black or all white) while music plays, and remember not to show it again. */
+function watchForDullPreset(dt: number, volume: number): void {
+  if (!presetManager || !domeLayer || !quality.mood) return; // brightness comes from the mood sampler
+  const name = presetManager.currentName;
+  if (name !== dullWatching) {
+    dullWatching = name;
+    dullDetector.reset();
+  }
+  if (!name || !dullDetector.update(dt, domeLayer.brightness, audio.isPlaying && volume > 0.05, domeLayer.whiteness)) return;
+  if (favourites.has(name)) return; // the user chose it; leave it alone
+  console.info(`Preset stays blank, skipping it from now on: ${name}`);
+  if (!dullPresets.has(name)) dullPresets.toggle(name);
+  presetManager.markBad([name]);
+  presetManager.next();
+}
+
+const QUALITY_STEPS = 5;
+const DOUBLE_CHANCE = 0.3; // share of preset changes that become a double preset
 
 /**
- * Cheaper settings, cheapest-looking losses first. Level 1 halves the cost of the MilkDrop image
+ * Cheaper settings, cheapest-looking losses first. Level 2 halves the cost of the MilkDrop image
  * (the heaviest part) at the price of a 36 fps picture on a 72 fps world.
  */
 function applyQualityLevel(level: number): void {
-  if (level >= 1) domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
-  if (level >= 2) particleLayer?.setFraction(0.5);
-  if (level >= 3) ribbons?.setTrails(3);
-  if (level >= 4) {
+  // First to go: double presets, which run two presets at once.
+  if (level >= 1 && presetManager) {
+    presetManager.setDoubleChance(0);
+    if (presetManager.double) presetManager.next();
+  }
+  if (level >= 2) domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
+  if (level >= 3) particleLayer?.setFraction(0.5);
+  if (level >= 4) ribbons?.setTrails(3);
+  if (level >= 5) {
     particleLayer?.setFraction(0.2);
     domeLayer?.setUpdateEvery(3);
   }
@@ -446,6 +483,12 @@ function onResize(): void {
   },
   get beats() {
     return beatCount;
+  },
+  get double() {
+    return presetManager?.double ?? false;
+  },
+  get presetCount() {
+    return presetManager?.size ?? 0;
   },
   get streaming() {
     return domeLayer?.isStreaming ?? false;

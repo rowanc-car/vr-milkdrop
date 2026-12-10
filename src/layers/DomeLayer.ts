@@ -24,6 +24,8 @@ export const DOME_FAR = 26;
 export const DOME_NEAR = 9;
 /** A video from the PC is wide, so it gets fewer, wider copies: 90° each (~21 px/degree at 1080p). */
 const STREAM_TILES_AROUND = 4;
+/** A double preset is a blend this long: it never finishes within a session. */
+const HOLD_SECONDS = 1e6;
 const SEGMENTS_AROUND = 384; // ~74k vertices: enough for smooth hills, light for the headset
 const PALETTE_EVERY = 0.25; // s between colour samples of the dome image
 const SAMPLE_SIZE = 8; // px: the image is shrunk to this before reading
@@ -46,6 +48,7 @@ export class DomeLayer implements Layer {
   private frame = 0;
   private enabled = true;
   private reliefTarget = 1;
+  private holdEase?: { from: number; seconds: number; target: number };
   private picture?: { value: Texture };
   private tiles?: Vector2;
   private presetTiles = 6;
@@ -56,6 +59,10 @@ export class DomeLayer implements Layer {
   private sampler?: CanvasRenderingContext2D;
   private sampleMood = false;
   private sinceSample = PALETTE_EVERY;
+  /** Mean brightness of the picture (0..1), refreshed with the palette. Starts at 1: "not dark". */
+  brightness = 1;
+  /** Mean of each pixel's weakest channel (0..1): near 1 only when the whole picture is white. */
+  whiteness = 0;
   /** The dome image's three dominant colours (9 floats), refreshed a few times a second. */
   readonly palette = Float32Array.from(DEFAULT_PALETTE);
 
@@ -132,8 +139,23 @@ export class DomeLayer implements Layer {
     ctx.scene.add(mesh);
   }
 
-  loadPreset(preset: unknown, blend: number): void {
+  /**
+   * `hold` = 0: blend to the preset over `blend` seconds. `hold` between 0 and 1: a double preset,
+   * as in MilkDrop 3. Butterchurn mixes two presets through a random pattern while it blends;
+   * starting an (effectively endless) blend already `hold` of the way through leaves both showing.
+   * Both presets then run every frame, so this costs about twice the engine time.
+   */
+  loadPreset(preset: unknown, blend: number, hold = 0): void {
     if (!this.visualizer) throw new Error('DomeLayer not initialised');
+    const r = this.visualizer.renderer;
+    if (hold > 0 && r && typeof r.time === 'number' && typeof r.blendStartTime === 'number') {
+      this.visualizer.loadPreset(preset, HOLD_SECONDS);
+      // Ease into the mix over `blend` seconds, then creep on imperceptibly.
+      this.holdEase = { from: r.time, seconds: Math.max(blend, 0.01), target: hold };
+      r.blendStartTime = r.time;
+      return;
+    }
+    this.holdEase = undefined;
     this.visualizer.loadPreset(preset, blend);
   }
 
@@ -208,12 +230,13 @@ export class DomeLayer implements Layer {
       if (this.sampler && this.sinceSample >= PALETTE_EVERY) {
         this.sinceSample = 0;
         this.sampler.drawImage(this.video.el, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-        extractPalette(this.sampler.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data, this.palette);
+        this.readSample();
       }
       return;
     }
     this.frame = (this.frame + 1) % this.every;
     if (this.frame !== 0) return;
+    this.easeHold();
     // Upload must happen in the same task as render(): the canvas has no preserveDrawingBuffer.
     this.visualizer.render();
     this.texture.needsUpdate = true;
@@ -224,7 +247,7 @@ export class DomeLayer implements Layer {
       this.sinceSample = 0;
       // Like the texture upload, this must follow render() in the same task.
       this.sampler.drawImage(this.canvas, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
-      extractPalette(this.sampler.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data, this.palette);
+      this.readSample();
     }
   }
 
@@ -245,6 +268,32 @@ export class DomeLayer implements Layer {
   /** 1 = full, lower dims the dome into a backdrop for the 3D layers. */
   setBrightness(b: number): void {
     if (this.mesh) this.mesh.material.uniforms.uBrightness.value = b;
+  }
+
+  /** Move a double preset's mix smoothly from 0 to its hold point by shifting the blend's start time. */
+  private easeHold(): void {
+    const r = this.visualizer?.renderer;
+    const e = this.holdEase;
+    if (!e || !r || typeof r.time !== 'number') return;
+    const t = Math.min(1, (r.time - e.from) / e.seconds);
+    const progress = e.target * t * t * (3 - 2 * t); // smoothstep
+    r.blendStartTime = r.time - progress * HOLD_SECONDS;
+    if (t >= 1) this.holdEase = undefined;
+  }
+
+  /** Palette and brightness from the shrunken copy of the picture just drawn into the sampler. */
+  private readSample(): void {
+    if (!this.sampler) return;
+    const data = this.sampler.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data;
+    extractPalette(data, this.palette);
+    let sum = 0;
+    let weakest = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      sum += Math.max(data[i], data[i + 1], data[i + 2]);
+      weakest += Math.min(data[i], data[i + 1], data[i + 2]);
+    }
+    this.brightness = sum / (data.length / 4) / 255;
+    this.whiteness = weakest / (data.length / 4) / 255;
   }
 
   setEnabled(on: boolean): void {

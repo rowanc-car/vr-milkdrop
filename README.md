@@ -89,7 +89,8 @@ PC, and playback on a real Quest.
 | `ribbons` | 0, 1 | 1 | The waveform ribbons |
 | `relief` | 0, 1 | 1 | Raise the picture into 3D relief (0 = a flat dome) |
 | `tiles` | 4, 6, 8 | 6 | Copies of the picture around you: more is sharper and more kaleidoscopic |
-| `auto` | 0, 1 | 1 | In VR, lower quality automatically when the frame rate drops (shown as Q1–Q4 in the readout) |
+| `doubles` | 0, 1 | 1 | Sometimes show two presets blended together (costs engine time; the first thing dropped when the frame rate is low) |
+| `auto` | 0, 1 | 1 | In VR, lower quality automatically when the frame rate drops (shown as Q1–Q5 in the readout) |
 | `hud` | 0, 1 | 1 | Debug readout: FPS, frame time, audio levels, beat count |
 | `audio` | URL list | none | Preload tracks by URL (comma-separated), for development, e.g. `/demo/test-track.wav` |
 
@@ -126,7 +127,8 @@ placement, the microphone and the Quest file picker.
   `DomeLayer` (Butterchurn's picture as a relief landscape; `DepthField` is its smoothed height map),
   `ParticleLayer`, `ShapesLayer` (mirror crystals) and `RibbonsLayer` (the waveform as rings of light with
   trails). New visuals are new layers.
-- `src/presets/`: preset cycling and favourites (the main pack's 100 presets at startup; the extra packs'
+- `src/presets/`: the preset library (`PresetLibrary`: about 1,750 presets, the first 395 bundled and the rest
+  fetched in the background a batch at a time; `DullDetector` skips any that render black), preset cycling and favourites (the main pack's 100 presets at startup; the extra packs'
   ~300 more load in the background a moment later), plus the preset "mood" (`PresetMood`, `palette`): each
   preset's zoom, rotation, decay, warp and wave mode, and the dome image's dominant colours, which the 3D
   layers use so that a preset change reshapes and recolours the whole scene.

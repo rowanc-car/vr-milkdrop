@@ -368,3 +368,92 @@ describe('PresetManager', () => {
     });
   });
 });
+
+describe('markBad', () => {
+  it('skips marked presets, including ones added later', () => {
+    const loaded: unknown[] = [];
+    const m = new PresetManager({ a: 'A', b: 'B', c: 'C' }, (p) => loaded.push(p), { rng: () => 0.999 });
+    m.markBad(['b', 'z']);
+    m.addPresets({ z: 'Z' });
+    expect(m.size).toBe(4);
+    m.start();
+    for (let i = 0; i < 8; i++) m.next();
+    expect(loaded).not.toContain('B');
+    expect(loaded).not.toContain('Z');
+    expect(loaded).toContain('A');
+    expect(loaded).toContain('C');
+  });
+});
+
+describe('beat-landed changes', () => {
+  const make = () => {
+    const loaded: unknown[] = [];
+    const m = new PresetManager({ a: 'A', b: 'B', c: 'C' }, (p) => loaded.push(p), { interval: 10, beatWait: 4, rng: () => 0.999 });
+    m.start();
+    return { m, loaded };
+  };
+
+  it('without beat information it changes exactly at the interval', () => {
+    const { m, loaded } = make();
+    for (let i = 0; i < 99; i++) m.update(0.1);
+    expect(loaded.length).toBe(1);
+    m.update(0.2);
+    expect(loaded.length).toBe(2);
+  });
+
+  it('waits past the interval for a beat', () => {
+    const { m, loaded } = make();
+    for (let i = 0; i < 115; i++) m.update(0.1, false); // 11.5 s, no beat
+    expect(loaded.length).toBe(1);
+    m.update(0.1, true);
+    expect(loaded.length).toBe(2);
+  });
+
+  it('a beat before the interval does nothing', () => {
+    const { m, loaded } = make();
+    for (let i = 0; i < 50; i++) m.update(0.1, true);
+    expect(loaded.length).toBe(1);
+  });
+
+  it('gives up waiting after beatWait', () => {
+    const { m, loaded } = make();
+    for (let i = 0; i < 141; i++) m.update(0.1, false); // 14.1 s
+    expect(loaded.length).toBe(2);
+  });
+});
+
+describe('double presets', () => {
+  it('are off by default: hold is always 0', () => {
+    const holds: number[] = [];
+    const m = new PresetManager({ a: 1, b: 2, c: 3 }, (_p, _b, hold) => holds.push(hold));
+    m.start();
+    for (let i = 0; i < 6; i++) m.next();
+    expect(holds.every((h) => h === 0)).toBe(true);
+    expect(m.double).toBe(false);
+  });
+
+  it('never the first preset, never twice in a row, and hold stays between 0.35 and 0.65', () => {
+    const holds: number[] = [];
+    const m = new PresetManager({ a: 1, b: 2, c: 3, d: 4 }, (_p, _b, hold) => holds.push(hold), { doubleChance: 1 });
+    m.start();
+    expect(holds[0]).toBe(0);
+    for (let i = 0; i < 20; i++) m.next();
+    for (let i = 1; i < holds.length; i++) {
+      if (holds[i] > 0) {
+        expect(holds[i]).toBeGreaterThanOrEqual(0.35);
+        expect(holds[i]).toBeLessThanOrEqual(0.65);
+        expect(holds[i - 1]).toBe(0);
+      }
+    }
+    expect(holds.filter((h) => h > 0).length).toBe(10); // every other change
+  });
+
+  it('setDoubleChance(0) turns them off again', () => {
+    const holds: number[] = [];
+    const m = new PresetManager({ a: 1, b: 2, c: 3 }, (_p, _b, hold) => holds.push(hold), { doubleChance: 1 });
+    m.start();
+    m.setDoubleChance(0);
+    for (let i = 0; i < 6; i++) m.next();
+    expect(holds.every((h) => h === 0)).toBe(true);
+  });
+});

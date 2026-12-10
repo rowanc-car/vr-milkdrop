@@ -20,7 +20,14 @@ declare module 'butterchurn' {
      * Internals (not public API): after render(), the current preset's per-frame equation outputs
      * (zoom, rot, warp, decay, wave_mode, ...). Read defensively.
      */
-    renderer?: { presetEquationRunner?: { mdVSFrame?: Record<string, number> } };
+    renderer?: {
+      presetEquationRunner?: { mdVSFrame?: Record<string, number> };
+      /** Preset blending: progress = (time - blendStartTime) / blendDuration while `blending`. */
+      time?: number;
+      blending?: boolean;
+      blendStartTime?: number;
+      blendDuration?: number;
+    };
   }
 
   export interface Butterchurn {

@@ -4,14 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "predev": "npm run make-test-track",
+    "predev": "npm run make-test-track && npm run build-presets",
     "dev": "vite --host",
-    "prebuild": "npm run make-test-track",
+    "prebuild": "npm run make-test-track && npm run build-presets",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "make-test-track": "node scripts/make-test-track.mjs",
     "test:xr": "node scripts/xr-check.mjs",
-    "test:stream": "node scripts/stream-check.mjs"
+    "test:stream": "node scripts/stream-check.mjs",
+    "build-presets": "node scripts/build-preset-library.mjs"
   },
   "dependencies": {
     "butterchurn": "^2.6.7",
