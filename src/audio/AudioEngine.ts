@@ -8,14 +8,18 @@ interface Track {
 }
 
 /** Where the sound comes from: the playlist, or live input from the microphone. */
-export type AudioSource = 'files' | 'mic';
+export type AudioSource = 'files' | 'mic' | 'stream';
 
 interface Mic {
   stream: MediaStream;
-  node: MediaStreamAudioSourceNode;
+  node?: MediaStreamAudioSourceNode; // absent when a PC stream carries no sound
+  /** 'stream' = sound arriving from the PC; its tracks belong to the connection, not to us. */
+  kind: 'mic' | 'stream';
+  pump?: HTMLAudioElement;
 }
 
 const MIC_TRACK_NAME = 'Microphone';
+const STREAM_TRACK_NAME = 'Streaming from PC';
 
 // Browser voice processing is built for speech: echo cancellation and noise suppression treat music
 // as noise to remove, and auto gain flattens the dynamics the beat detection looks for.
@@ -74,11 +78,11 @@ export class AudioEngine {
   }
 
   get source(): AudioSource {
-    return this.mic ? 'mic' : 'files';
+    return this.mic ? this.mic.kind : 'files';
   }
 
   get currentTrackName(): string | undefined {
-    if (this.mic) return MIC_TRACK_NAME;
+    if (this.mic) return this.mic.kind === 'mic' ? MIC_TRACK_NAME : STREAM_TRACK_NAME;
     return this.playlist.current()?.name;
   }
 
@@ -155,7 +159,32 @@ export class AudioEngine {
     }
     node.connect(this.sourceNode);
     this.el.pause();
-    this.mic = { stream, node };
+    this.mic = { stream, node, kind: 'mic' };
+  }
+
+  /**
+   * Analyse the sound of a stream from the PC (see src/stream). Like the microphone it is never
+   * played back here: the music is already playing in the room. Call start() first.
+   * `null` (or stopMicrophone()) returns to the files.
+   */
+  useStream(stream: MediaStream | null): void {
+    this.stopMicrophone();
+    if (!stream) return;
+    const ctx = this.context;
+    let node: MediaStreamAudioSourceNode | undefined;
+    let pump: HTMLAudioElement | undefined;
+    if (stream.getAudioTracks().length > 0) {
+      // Chrome only feeds a remote WebRTC stream into Web Audio while a media element is also
+      // consuming it, so a muted element pulls it along.
+      pump = document.createElement('audio');
+      pump.muted = true;
+      pump.srcObject = stream;
+      void pump.play().catch(() => {});
+      node = ctx.createMediaStreamSource(stream);
+      node.connect(this.sourceNode);
+    }
+    this.el.pause();
+    this.mic = { stream, node, kind: 'stream', pump };
   }
 
   /** Back to the files as the source (paused). Releases the microphone. */
@@ -164,8 +193,12 @@ export class AudioEngine {
     const mic = this.mic;
     if (!mic) return;
     this.mic = undefined;
-    mic.node.disconnect();
-    stopTracks(mic.stream);
+    mic.node?.disconnect();
+    if (mic.pump) {
+      mic.pump.pause();
+      mic.pump.srcObject = null;
+    }
+    if (mic.kind === 'mic') stopTracks(mic.stream);
   }
 
   async play(): Promise<void> {

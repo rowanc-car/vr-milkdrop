@@ -1,6 +1,8 @@
 import {
   BackSide,
   CanvasTexture,
+  VideoTexture,
+  type Texture,
   LinearFilter,
   Mesh,
   ShaderMaterial,
@@ -20,6 +22,8 @@ import { DOME_FRAGMENT_SHADER, DOME_VERTEX_SHADER } from './domeMapping';
 /** Relief radii: the darkest parts of the picture sit at FAR, the brightest rise to NEAR. */
 export const DOME_FAR = 26;
 export const DOME_NEAR = 9;
+/** A video from the PC is wide, so it gets fewer, wider copies: 90° each (~21 px/degree at 1080p). */
+const STREAM_TILES_AROUND = 4;
 const SEGMENTS_AROUND = 384; // ~74k vertices: enough for smooth hills, light for the headset
 const PALETTE_EVERY = 0.25; // s between colour samples of the dome image
 const SAMPLE_SIZE = 8; // px: the image is shrunk to this before reading
@@ -42,6 +46,10 @@ export class DomeLayer implements Layer {
   private frame = 0;
   private enabled = true;
   private reliefTarget = 1;
+  private picture?: { value: Texture };
+  private tiles?: Vector2;
+  private presetTiles = 6;
+  private video?: { el: HTMLVideoElement; texture: VideoTexture; onSize: () => void };
   private depth?: DepthField;
   private renderer?: WebGLRenderer;
   private canvas?: HTMLCanvasElement;
@@ -91,14 +99,18 @@ export class DomeLayer implements Layer {
     this.texture = texture;
 
     const tiles = new Vector2(ctx.quality.tiles, ctx.quality.tiles / 2);
-    ctx.picture = { texture, tiles };
-    const depth = new DepthField(texture);
+    const picture = { value: texture as Texture };
+    this.picture = picture;
+    this.tiles = tiles;
+    this.presetTiles = ctx.quality.tiles;
+    ctx.picture = { uniform: picture, tiles };
+    const depth = new DepthField(picture);
     this.depth = depth;
     this.renderer = ctx.renderer;
 
     const material = new ShaderMaterial({
       uniforms: {
-        map: { value: texture },
+        uPicture: picture,
         uDepth: { value: depth.texture },
         uDepthTexel: { value: 1 / DEPTH_FIELD_SIZE },
         uTiles: { value: tiles },
@@ -127,7 +139,59 @@ export class DomeLayer implements Layer {
 
   /** The current preset's per-frame values, read from Butterchurn's internals. Undefined if unavailable. */
   presetFrame(): PresetFrame | undefined {
+    if (this.video) return undefined; // a video has no preset values to read
     return this.visualizer?.renderer?.presetEquationRunner?.mdVSFrame;
+  }
+
+  /** True while the picture is a video stream instead of Butterchurn. */
+  get isStreaming(): boolean {
+    return this.video !== undefined;
+  }
+
+  /**
+   * Use a video stream (MilkDrop 3 from the PC) as the picture, or go back to Butterchurn with
+   * `null`. Everything built on the picture (relief, dust, crystals, palette) follows.
+   */
+  setStream(stream: MediaStream | null): void {
+    if (!this.picture || !this.tiles || !this.texture) return;
+    if (this.video) {
+      this.video.el.removeEventListener('resize', this.video.onSize);
+      this.video.el.removeEventListener('loadedmetadata', this.video.onSize);
+      this.video.el.pause();
+      this.video.el.srcObject = null;
+      this.video.texture.dispose();
+      this.video = undefined;
+    }
+    if (!stream || stream.getVideoTracks().length === 0) {
+      this.picture.value = this.texture;
+      this.tiles.set(this.presetTiles, this.presetTiles / 2);
+      return;
+    }
+    const el = document.createElement('video');
+    el.muted = true; // sound is analysed by AudioEngine, never played here
+    el.playsInline = true;
+    el.autoplay = true;
+    el.srcObject = stream;
+    void el.play().catch(() => {});
+    const texture = new VideoTexture(el);
+    // Same treatment as the Butterchurn canvas, so the shaders don't care which it is.
+    texture.colorSpace = NoColorSpace;
+    texture.flipY = false;
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.magFilter = LinearFilter;
+    const tiles = this.tiles;
+    const onSize = (): void => {
+      if (!el.videoWidth || !el.videoHeight) return;
+      // Keep the video's shape: each copy is 90° wide and as tall as its aspect ratio makes it.
+      const tileHeightDeg = (360 / STREAM_TILES_AROUND) * (el.videoHeight / el.videoWidth);
+      tiles.set(STREAM_TILES_AROUND, 180 / tileHeightDeg);
+    };
+    el.addEventListener('loadedmetadata', onSize);
+    el.addEventListener('resize', onSize);
+    onSize();
+    this.video = { el, texture, onSize };
+    this.picture.value = texture;
   }
 
   update(dt: number, _audio: AudioSnapshot): void {
@@ -135,6 +199,18 @@ export class DomeLayer implements Layer {
     if (this.mesh) {
       const u = this.mesh.material.uniforms.uRelief;
       u.value += (this.reliefTarget - u.value) * (1 - Math.exp(-dt * 4));
+    }
+    if (this.video) {
+      // The video updates itself; Butterchurn rests. The relief and palette still follow the picture.
+      if (this.video.el.readyState < 2) return;
+      if (this.depth && this.renderer) this.depth.update(this.renderer, dt);
+      this.sinceSample += dt;
+      if (this.sampler && this.sinceSample >= PALETTE_EVERY) {
+        this.sinceSample = 0;
+        this.sampler.drawImage(this.video.el, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
+        extractPalette(this.sampler.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE).data, this.palette);
+      }
+      return;
     }
     this.frame = (this.frame + 1) % this.every;
     if (this.frame !== 0) return;
@@ -180,6 +256,7 @@ export class DomeLayer implements Layer {
     this.mesh?.removeFromParent();
     this.mesh?.geometry.dispose();
     this.mesh?.material.dispose();
+    this.setStream(null);
     this.texture?.dispose();
     this.depth?.dispose();
     this.depth = undefined;

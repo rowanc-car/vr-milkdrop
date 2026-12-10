@@ -63,7 +63,7 @@ export class ParticleLayer implements Layer {
         uFlowPhase: { value: 0 },
         uWobble: { value: 0 },
         uPalette: { value: ctx.mood.palette }, // live: the mood updates this array in place
-        uPicture: { value: ctx.picture?.texture ?? null },
+        uPicture: ctx.picture?.uniform ?? { value: null },
         uTiles: { value: ctx.picture?.tiles ?? new Vector2(2, 1) },
         uPictureMix: { value: ctx.picture ? 0.75 : 0 },
       },

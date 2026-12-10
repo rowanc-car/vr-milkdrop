@@ -23,8 +23,12 @@ export interface LayerContext {
   quality: Quality;
   /** The current preset's character. One live object, updated in place every frame. */
   mood: Mood;
-  /** The MilkDrop picture and its tiling, set once the dome exists, for layers that show it too. */
-  picture?: { texture: Texture; tiles: Vector2 };
+  /**
+   * The picture (Butterchurn's, or a video stream from the PC) and its tiling, set once the dome
+   * exists. `uniform` is one shared shader-uniform object: every material that shows the picture
+   * uses this same object, so swapping its value swaps the picture everywhere at once.
+   */
+  picture?: { uniform: { value: Texture }; tiles: Vector2 };
 }
 
 export interface Layer {

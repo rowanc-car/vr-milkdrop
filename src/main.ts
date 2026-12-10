@@ -50,6 +50,7 @@ let particleLayer: ParticleLayer | undefined;
 let governor: QualityGovernor | undefined;
 const DOME_LEVELS = [1, 0.35, 0] as const; // bright → dim backdrop → off
 let domeLevel = 0;
+let pcStream: MediaStream | null = null; // live video + sound from the PC, when streaming
 // Desktop preview only: a monitor has no stereo, so the camera drifts gently from side to side.
 // Near things then slide against far things (parallax), which is how depth shows on a flat screen.
 let drift = true;
@@ -244,6 +245,7 @@ async function begin(): Promise<boolean> {
     }
     layers.push(dome);
     domeLayer = dome;
+    if (pcStream) setPcStream(pcStream);
     dome.setBrightness(DOME_LEVELS[domeLevel]);
     if (quality.particles > 0) {
       const particles = new ParticleLayer();
@@ -322,7 +324,7 @@ function frame(time: number, xrFrame?: XRFrame): void {
   const snapshot = features.read(dt);
   lastBass = snapshot.bass;
   if (snapshot.beat) beatCount++;
-  presetManager.update(dt);
+  if (!domeLayer?.isStreaming) presetManager.update(dt); // no preset changes behind a PC stream
   updateMenuState();
   for (const layer of layers) layer.update(dt, snapshot);
   if (quality.mood && domeLayer) {
@@ -333,6 +335,18 @@ function frame(time: number, xrFrame?: XRFrame): void {
   }
   hud.update(dt, snapshot);
   renderer.render(scene, camera);
+}
+
+/** A stream from the PC arrived (or dropped): swap the picture and the sound being analysed. */
+function setPcStream(stream: MediaStream | null): void {
+  pcStream = stream;
+  if (!domeLayer) return; // applied in begin() once the layers exist
+  domeLayer.setStream(stream);
+  if (stream) audio.useStream(stream);
+  else if (audio.source === 'stream') {
+    audio.useStream(null);
+    if (mode !== 'start') void audio.play(); // fall back to the playlist, if there is one
+  }
 }
 
 const QUALITY_STEPS = 4;
@@ -391,6 +405,13 @@ function onResize(): void {
   },
   get beats() {
     return beatCount;
+  },
+  get streaming() {
+    return domeLayer?.isStreaming ?? false;
+  },
+  /** Feed any MediaStream in as the PC stream (tests use a canvas + oscillator). */
+  useStream(stream: MediaStream | null) {
+    setPcStream(stream);
   },
   get qualityLevel() {
     return governor?.level ?? 0;

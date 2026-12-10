@@ -63,7 +63,7 @@ export class ShapesLayer implements Layer {
         // A live view of one of the mood's three colours: it updates as the mood does.
         uniforms: {
           uColor: { value: ctx.mood.palette.subarray((i % 3) * 3, (i % 3) * 3 + 3) }, uIntensity: { value: 0.6 },
-          uPicture: { value: ctx.picture?.texture ?? null },
+          uPicture: ctx.picture?.uniform ?? { value: null },
           uTiles: { value: ctx.picture?.tiles ?? new Vector2(2, 1) },
           uPictureMix: { value: ctx.picture ? 1 : 0 },
         },

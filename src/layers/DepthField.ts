@@ -29,7 +29,8 @@ export class DepthField {
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly material: ShaderMaterial;
 
-  constructor(source: Texture) {
+  /** `source` is the shared picture uniform (see LayerContext.picture). */
+  constructor(source: { value: Texture }) {
     // Half-float: with 8 bits the slow blend below would stall in visible steps.
     this.target = new WebGLRenderTarget(DEPTH_FIELD_SIZE, DEPTH_FIELD_SIZE, {
       type: HalfFloatType,
@@ -41,7 +42,7 @@ export class DepthField {
       generateMipmaps: false,
     });
     this.material = new ShaderMaterial({
-      uniforms: { map: { value: source }, uBlend: { value: 1 }, uTexel: { value: 1 / DEPTH_FIELD_SIZE } },
+      uniforms: { map: source, uBlend: { value: 1 }, uTexel: { value: 1 / DEPTH_FIELD_SIZE } },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
         void main() {

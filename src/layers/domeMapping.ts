@@ -13,11 +13,22 @@ export function mirrorTile(t: number, tiles: number): number {
   return Math.abs((x - Math.floor(x)) * 2 - 1);
 }
 
+/**
+ * Top-to-bottom version. The tile count may be fractional (a 16:9 video needs 3.56 of them), so
+ * the pattern is anchored at the horizon (v = 0.5), which always shows the middle row of the image.
+ * Identical to mirrorTile when there are 3 tiles.
+ */
+export function mirrorRow(v: number, tiles: number): number {
+  const x = ((v - 0.5) * tiles) / 2 + 0.75;
+  return Math.abs((x - Math.floor(x)) * 2 - 1);
+}
+
 /** GLSL: sphere uv → image coordinates (v flipped: the texture is uploaded with flipY = false). */
 export const IMAGE_COORDS_GLSL = /* glsl */ `
-uniform vec2 uTiles; // copies around, copies top to bottom
+uniform vec2 uTiles; // copies around (even), copies top to bottom (may be fractional)
 vec2 imageCoords(vec2 uv) {
-  vec2 m = abs(fract(uv * uTiles * 0.5) * 2.0 - 1.0);
+  vec2 t = vec2(uv.x * uTiles.x * 0.5, (uv.y - 0.5) * uTiles.y * 0.5 + 0.75);
+  vec2 m = abs(fract(t) * 2.0 - 1.0);
   return vec2(m.x, 1.0 - m.y);
 }
 `;
@@ -58,7 +69,7 @@ void main() {
 `;
 
 export const DOME_FRAGMENT_SHADER = /* glsl */ `
-uniform sampler2D map;
+uniform sampler2D uPicture;
 uniform sampler2D uDepth;
 uniform float uBrightness;
 uniform float uRelief;
@@ -68,7 +79,7 @@ ${IMAGE_COORDS_GLSL}
 void main() {
   vec2 st = imageCoords(vUv);
   // Butterchurn's output is already display-ready sRGB: pass it through, shaded only by the relief.
-  vec3 color = texture2D(map, st).rgb;
+  vec3 color = texture2D(uPicture, st).rgb;
 
   // Light the landscape a little so its shape reads: peaks brighter, steep slopes darker.
   // (Steep slopes are also where the picture is stretched, so this hides the stretching.)
