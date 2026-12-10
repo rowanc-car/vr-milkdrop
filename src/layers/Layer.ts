@@ -1,4 +1,4 @@
-import { Vector3, type Camera, type Scene, type WebGLRenderer } from 'three';
+import { Vector3, type Camera, type Scene, type Texture, type Vector2, type WebGLRenderer } from 'three';
 import type { AudioSnapshot } from '../audio/types';
 import type { Quality } from '../config/quality';
 import type { Mood } from '../presets/PresetMood';
@@ -23,6 +23,8 @@ export interface LayerContext {
   quality: Quality;
   /** The current preset's character. One live object, updated in place every frame. */
   mood: Mood;
+  /** The MilkDrop picture and its tiling, set once the dome exists, for layers that show it too. */
+  picture?: { texture: Texture; tiles: Vector2 };
 }
 
 export interface Layer {

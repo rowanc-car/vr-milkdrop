@@ -7,6 +7,8 @@ vec3 hsv2rgb(vec3 c) {
 }
 `;
 
+import { PICTURE_GLSL } from './domeMapping';
+
 /** The preset mood's three colours, cycled smoothly by a float. Shared by every 3D layer's shader. */
 export const PALETTE_GLSL = /* glsl */ `
 uniform vec3 uPalette[3];
@@ -34,6 +36,7 @@ uniform float uHueShift;
 uniform float uSwirlPhase; // integrated swirl, in units of the base rate
 uniform float uFlowPhase;  // metres drifted outward (wraps over the shell)
 uniform float uWobble;
+uniform float uPictureMix; // 0 = palette colours only, 1 = the picture's colour behind the particle
 
 attribute float radius;
 attribute float theta;
@@ -45,6 +48,7 @@ attribute float hue;
 varying vec3 vColor;
 
 ${PALETTE_GLSL}
+${PICTURE_GLSL}
 
 void main() {
   float th = theta + uSwirlPhase * speed * radians(8.0);
@@ -64,7 +68,11 @@ void main() {
   gl_PointSize = clamp(size * uPixelScale / max(-mvPosition.z, 0.001), 1.0, 48.0);
 
   float value = 0.35 + 0.65 * (0.4 * uMid + 0.6 * uPulse);
-  vColor = paletteColor(hue + uHueShift) * value * edgeFade;
+  // Dust lifted off the picture: mostly the colour of the image in this direction, lifted so dark
+  // areas still sparkle, tinted by the palette.
+  vec3 pic = pictureAt(normalize(p));
+  vec3 dust = pic * 1.4 + 0.25 * paletteColor(hue + uHueShift);
+  vColor = mix(paletteColor(hue + uHueShift), dust, uPictureMix) * value * edgeFade;
 }
 `;
 

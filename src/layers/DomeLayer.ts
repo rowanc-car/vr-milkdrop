@@ -86,6 +86,8 @@ export class DomeLayer implements Layer {
     texture.magFilter = LinearFilter;
     this.texture = texture;
 
+    const tiles = new Vector2(ctx.quality.tiles, ctx.quality.tiles / 2);
+    ctx.picture = { texture, tiles };
     const depth = new DepthField(texture);
     this.depth = depth;
     this.renderer = ctx.renderer;
@@ -95,7 +97,7 @@ export class DomeLayer implements Layer {
         map: { value: texture },
         uDepth: { value: depth.texture },
         uDepthTexel: { value: 1 / DEPTH_FIELD_SIZE },
-        uTiles: { value: new Vector2(ctx.quality.tiles, ctx.quality.tiles / 2) },
+        uTiles: { value: tiles },
         uNear: { value: DOME_NEAR },
         uFar: { value: DOME_FAR },
         uRelief: { value: ctx.quality.relief ? 1 : 0 },

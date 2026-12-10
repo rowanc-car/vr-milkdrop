@@ -1,11 +1,11 @@
 import {
-  AdditiveBlending,
   DoubleSide,
   IcosahedronGeometry,
   Mesh,
   OctahedronGeometry,
   ShaderMaterial,
   TorusKnotGeometry,
+  Vector2,
   type BufferGeometry,
 } from 'three';
 import { BeatEnvelope } from '../audio/BeatEnvelope';
@@ -51,7 +51,7 @@ function makeGeometry(kind: Orbit['kind']): BufferGeometry {
   return new TorusKnotGeometry(0.6, 0.18, 96, 12);
 }
 
-/** Six glowing fresnel-rim shapes on slow tilted orbits around the viewer. */
+/** Six crystals on slow tilted orbits around the viewer, mirroring the MilkDrop world. */
 export class ShapesLayer implements Layer {
   private readonly shapes: Shape[] = [];
   private readonly envelope = new BeatEnvelope();
@@ -61,12 +61,14 @@ export class ShapesLayer implements Layer {
     ORBITS.forEach((orbit, i) => {
       const material = new ShaderMaterial({
         // A live view of one of the mood's three colours: it updates as the mood does.
-        uniforms: { uColor: { value: ctx.mood.palette.subarray((i % 3) * 3, (i % 3) * 3 + 3) }, uIntensity: { value: 0.6 } },
+        uniforms: {
+          uColor: { value: ctx.mood.palette.subarray((i % 3) * 3, (i % 3) * 3 + 3) }, uIntensity: { value: 0.6 },
+          uPicture: { value: ctx.picture?.texture ?? null },
+          uTiles: { value: ctx.picture?.tiles ?? new Vector2(2, 1) },
+          uPictureMix: { value: ctx.picture ? 1 : 0 },
+        },
         vertexShader: SHAPE_VERTEX_SHADER,
         fragmentShader: SHAPE_FRAGMENT_SHADER,
-        blending: AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
         side: DoubleSide,
       });
       const mesh = new Mesh(makeGeometry(orbit.kind), material);

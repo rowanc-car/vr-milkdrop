@@ -14,11 +14,26 @@ export function mirrorTile(t: number, tiles: number): number {
 }
 
 /** GLSL: sphere uv → image coordinates (v flipped: the texture is uploaded with flipY = false). */
-const IMAGE_COORDS_GLSL = /* glsl */ `
+export const IMAGE_COORDS_GLSL = /* glsl */ `
 uniform vec2 uTiles; // copies around, copies top to bottom
 vec2 imageCoords(vec2 uv) {
   vec2 m = abs(fract(uv * uTiles * 0.5) * 2.0 - 1.0);
   return vec2(m.x, 1.0 - m.y);
+}
+`;
+
+/**
+ * GLSL for the other layers: the picture's colour in a given direction from the viewer, so
+ * particles and crystals can show the same imagery as the landscape behind them.
+ * Matches three's SphereGeometry uv layout (the dome mesh is not rotated).
+ */
+export const PICTURE_GLSL = /* glsl */ `
+uniform sampler2D uPicture;
+${IMAGE_COORDS_GLSL}
+vec3 pictureAt(vec3 dir) {
+  float u = fract(atan(dir.z, -dir.x) / 6.2831853);
+  float v = 1.0 - acos(clamp(dir.y, -1.0, 1.0)) / 3.14159265;
+  return texture2D(uPicture, imageCoords(vec2(u, v))).rgb;
 }
 `;
 
