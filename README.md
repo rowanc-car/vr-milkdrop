@@ -8,6 +8,8 @@ relief by its own brightness, so bright forms rise toward you with real depth. D
 the picture's colours, crystals mirror it, and ribbons of light trace the music's waveform. Every
 preset change reshapes and recolours the whole world.
 
+**Live: <https://rowanc-car.github.io/vr-milkdrop/>** (open it in the Quest browser, or in Chrome or Edge on a computer)
+
 Design: [docs/superpowers/specs/2026-12-09-vr-milkdrop-visualizer-design.md](docs/superpowers/specs/2026-12-09-vr-milkdrop-visualizer-design.md)
 
 ## Run it
