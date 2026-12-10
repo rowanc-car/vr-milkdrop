@@ -50,6 +50,10 @@ let particleLayer: ParticleLayer | undefined;
 let governor: QualityGovernor | undefined;
 const DOME_LEVELS = [1, 0.35, 0] as const; // bright → dim backdrop → off
 let domeLevel = 0;
+// Desktop preview only: a monitor has no stereo, so the camera drifts gently from side to side.
+// Near things then slide against far things (parallax), which is how depth shows on a flat screen.
+let drift = true;
+let driftTime = 0;
 // The current preset's character: `moodTarget` is read from the preset each frame, `mood` eases toward it.
 const mood = createMood();
 const moodTarget = createMood();
@@ -81,6 +85,10 @@ bus.on('toggleRibbons', () => ribbons?.setEnabled(!ribbons.isEnabled));
 bus.on('cycleDome', () => {
   domeLevel = (domeLevel + 1) % DOME_LEVELS.length;
   domeLayer?.setBrightness(DOME_LEVELS[domeLevel]);
+});
+bus.on('toggleRelief', () => domeLayer?.setRelief(!domeLayer.relief));
+bus.on('toggleDrift', () => {
+  drift = !drift;
 });
 bus.on('toggleFavouritesOnly', () => {
   favouritesOnly = !favouritesOnly;
@@ -297,6 +305,16 @@ function frame(time: number, xrFrame?: XRFrame): void {
   if (!renderer || !features || !presetManager || !hud) return;
   const dt = Math.min(0.1, Math.max(0, (time - last) / 1000));
   last = time;
+  if (mode === 'desktop') {
+    if (drift) driftTime += dt;
+    // Eases back to the centre when drift is off (the sines are 0 at driftTime = 0).
+    else driftTime *= Math.exp(-dt * 3);
+    camera.position.set(
+      VIEWER_CENTER.x + 1.2 * Math.sin(driftTime * 0.5),
+      VIEWER_CENTER.y + 0.3 * Math.sin(driftTime * 0.31),
+      VIEWER_CENTER.z + 0.6 * Math.sin(driftTime * 0.23),
+    );
+  }
   if (mode === 'vr') {
     xrControls?.update(xrFrame);
     if (governor?.update(dt)) applyQualityLevel(governor.level);

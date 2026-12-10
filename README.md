@@ -49,6 +49,8 @@ npm run build   # demo tracks + type-check + production build into dist/
 | Favourites only | O | menu | menu |
 | Ribbons on / off | R | not yet | not yet |
 | Picture: bright → dim → off | D | not yet | not yet |
+| Picture flat / 3D relief (to compare) | T | not yet | not yet |
+| Camera drift, to show depth on a monitor | P (on by default) | not needed | not needed |
 
 ## Tuning from the address bar
 

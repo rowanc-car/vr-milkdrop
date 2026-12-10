@@ -41,6 +41,7 @@ export class DomeLayer implements Layer {
   private every = 1;
   private frame = 0;
   private enabled = true;
+  private reliefTarget = 1;
   private depth?: DepthField;
   private renderer?: WebGLRenderer;
   private canvas?: HTMLCanvasElement;
@@ -59,6 +60,7 @@ export class DomeLayer implements Layer {
     canvas.height = size;
     this.canvas = canvas;
     this.sampleMood = ctx.quality.mood;
+    this.reliefTarget = ctx.quality.relief ? 1 : 0;
     if (this.sampleMood) {
       const small = document.createElement('canvas');
       small.width = SAMPLE_SIZE;
@@ -128,6 +130,10 @@ export class DomeLayer implements Layer {
 
   update(dt: number, _audio: AudioSnapshot): void {
     if (!this.enabled || !this.visualizer || !this.texture) return;
+    if (this.mesh) {
+      const u = this.mesh.material.uniforms.uRelief;
+      u.value += (this.reliefTarget - u.value) * (1 - Math.exp(-dt * 4));
+    }
     this.frame = (this.frame + 1) % this.every;
     if (this.frame !== 0) return;
     // Upload must happen in the same task as render(): the canvas has no preserveDrawingBuffer.
@@ -147,6 +153,15 @@ export class DomeLayer implements Layer {
   /** Update the picture every `n`th frame (1 = every frame). The governor raises it on slow headsets. */
   setUpdateEvery(n: number): void {
     this.every = Math.max(1, Math.round(n));
+  }
+
+  /** Raise the picture into relief (true) or lay it flat on the far sphere (false). Eases over ~1 s. */
+  setRelief(on: boolean): void {
+    this.reliefTarget = on ? 1 : 0;
+  }
+
+  get relief(): boolean {
+    return this.reliefTarget === 1;
   }
 
   /** 1 = full, lower dims the dome into a backdrop for the 3D layers. */

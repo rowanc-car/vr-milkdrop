@@ -8,7 +8,9 @@ export type Action =
   | 'favourite'
   | 'toggleFavouritesOnly'
   | 'toggleRibbons'
-  | 'cycleDome';
+  | 'cycleDome'
+  | 'toggleRelief'
+  | 'toggleDrift';
 
 export type ActionHandler = (action: Action) => void;
 
