@@ -116,9 +116,9 @@ screen.onFiles((files) => {
   screen.setTrackCount(audio.trackCount);
   screen.setMicOn(false); // picking music leaves microphone mode
 });
-// Made by scripts/make-test-track.mjs into public/demo/. Relative, because the build uses base './'
+// Made by scripts/make-demo-music.mjs (committed as an MP3 in public/music/). Relative, because the build uses base './'
 // and may be served from a sub-path.
-const DEMO_TRACKS = ['demo/test-track-loud.wav', 'demo/test-track.wav'];
+const DEMO_TRACKS = ['music/demo.mp3'];
 screen.onDemo(() => {
   screen.clearMessage();
   stopPcStream();
