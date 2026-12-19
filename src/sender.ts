@@ -1,13 +1,16 @@
 /**
- * The PC's sender page (sender.html): captures the screen and system sound and streams them to
- * the headset. The networking and the Allow / Deny logic live in StreamSender; this is the page.
+ * The PC's sender page (sender.html). Two modes: capture the screen and system sound (MilkDrop 3),
+ * or play a folder of music files; either is streamed to the headset. The networking and the Allow / Deny logic live in StreamSender; this is the page.
  */
 import { defaultStorage, readItem, writeItem } from './stream/allowList';
 import { captureErrorMessage, captureOptions, NO_CAPTURE_API, parseQuality, videoConstraints, type Quality } from './stream/capture';
 import { formatCode } from './stream/pairing';
+import { MusicSource, type MusicState } from './stream/MusicSource';
 import { describeSender, StreamSender, type HeadsetRequest, type SenderStatus } from './stream/StreamSender';
 
 const QUALITY_KEY = 'vrmd.stream.quality';
+const MODE_KEY = 'vrmd.stream.mode';
+type Mode = 'screen' | 'music';
 const TITLE = document.title;
 
 const storage = defaultStorage();
@@ -29,6 +32,8 @@ let quality: Quality = parseQuality(readItem(storage, QUALITY_KEY));
 let stream: MediaStream | null = null;
 let request: HeadsetRequest | null = null;
 let wakeLock: WakeLockSentinel | null = null;
+let mode: Mode = readItem(storage, MODE_KEY) === 'music' ? 'music' : 'screen';
+const music = new MusicSource();
 
 // ---- Code, status, requests ----
 
@@ -37,7 +42,8 @@ function showCode(): void {
 }
 
 function showStatus(s: SenderStatus): void {
-  statusEl.textContent = describeSender(s);
+  statusEl.textContent = describeSender(s).replace('the picture and sound', mode === 'music' ? 'the music' : 'the picture and sound');
+  music.setListening(mode === 'music' && s.headset?.receiving === true);
   const bad = s.broker === 'offline' || s.broker === 'code-in-use' || s.broker === 'unsupported';
   statusEl.dataset.tone = s.headset?.receiving ? 'ok' : bad && !s.headset ? 'bad' : '';
 }
@@ -45,7 +51,9 @@ function showStatus(s: SenderStatus): void {
 function showRequest(r: HeadsetRequest | null): void {
   request = r;
   requestEl.hidden = !r;
-  requestText.textContent = r ? `A headset (“${r.name}”) wants to show this screen.` : '';
+  requestText.textContent = r
+    ? `A headset (“${r.name}”) wants to ${mode === 'music' ? 'play this music' : 'show this screen'}.`
+    : '';
   // The page is usually behind MilkDrop: the tab title shows on the taskbar.
   document.title = r ? `Allow headset? · ${TITLE}` : TITLE;
 }
@@ -114,6 +122,91 @@ function showButtons(): void {
 startButton.addEventListener('click', () => void startSharing());
 stopButton.addEventListener('click', stopSharing);
 
+// ---- Music folder mode ----
+
+const folderInput = byId<HTMLInputElement>('music-folder');
+const nowPlaying = byId('now-playing');
+const trackList = byId('track-list');
+const musicToggle = byId<HTMLButtonElement>('music-toggle');
+const musicPrev = byId<HTMLButtonElement>('music-prev');
+const musicNext = byId<HTMLButtonElement>('music-next');
+let listedTracks: MusicState['tracks'] | null = null;
+
+function showMusic(s: MusicState): void {
+  if (s.tracks !== listedTracks) {
+    // A new folder: rebuild the list (once, not on every play/pause).
+    listedTracks = s.tracks;
+    trackList.replaceChildren(
+      ...s.tracks.map((t, i) => {
+        const li = document.createElement('li');
+        li.textContent = t.title;
+        if (t.folder) {
+          const small = document.createElement('small');
+          small.textContent = t.folder;
+          li.append(small);
+        }
+        li.addEventListener('click', () => music.jump(i));
+        return li;
+      }),
+    );
+  }
+  [...trackList.children].forEach((li, i) => li.setAttribute('aria-current', String(i === s.current)));
+  const track = s.tracks[s.current];
+  const none = s.tracks.length === 0;
+  musicToggle.disabled = musicPrev.disabled = musicNext.disabled = none;
+  musicToggle.textContent = s.wantPlaying ? 'Pause' : 'Play';
+  nowPlaying.textContent = none
+    ? ''
+    : s.playing
+      ? `♪ ${track?.title ?? ''}`
+      : s.wantPlaying
+        ? `${track?.title ?? ''} · waiting for the headset`
+        : `${track?.title ?? ''} · paused`;
+  if (mode === 'music') {
+    messageEl.textContent = s.message;
+    sender.setInfo(track ? { track: track.title, playing: s.playing } : null);
+  }
+}
+
+music.onChange(showMusic);
+folderInput.addEventListener('change', () => {
+  music.setFolder(Array.from(folderInput.files ?? []));
+  if (mode === 'music') sender.setStream(music.stream);
+});
+musicToggle.addEventListener('click', () => music.toggle());
+musicPrev.addEventListener('click', () => music.prev());
+musicNext.addEventListener('click', () => music.next());
+byId<HTMLInputElement>('music-shuffle').addEventListener('change', (e) => music.setShuffle((e.target as HTMLInputElement).checked));
+byId<HTMLInputElement>('music-local').addEventListener('change', (e) => music.setPlayLocally((e.target as HTMLInputElement).checked));
+// The headset's wrist menu.
+sender.onControl((action) => {
+  if (mode !== 'music') return;
+  if (action === 'next') music.next();
+  else if (action === 'prev') music.prev();
+  else music.toggle();
+});
+
+function setMode(next: Mode): void {
+  mode = next;
+  writeItem(storage, MODE_KEY, mode);
+  for (const input of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) input.checked = input.value === mode;
+  byId('screen-steps').hidden = byId('screen-mode').hidden = mode !== 'screen';
+  byId('music-steps').hidden = byId('music-mode').hidden = mode !== 'music';
+  messageEl.textContent = '';
+  if (mode === 'music') {
+    if (stream) stopSharing(); // one thing at a time
+    sender.setStream(music.stream);
+  } else {
+    sender.setInfo(null);
+    sender.setStream(stream);
+  }
+  showStatus(sender.status);
+  showMusic(music.state);
+}
+for (const input of document.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
+  input.addEventListener('change', () => input.checked && setMode(input.value === 'music' ? 'music' : 'screen'));
+}
+
 // ---- Quality ----
 
 function setUpQuality(): void {
@@ -168,5 +261,5 @@ function byId<T extends HTMLElement = HTMLElement>(id: string): T {
 showCode();
 setUpQuality();
 showButtons();
-showStatus(sender.status);
+setMode(mode);
 sender.start();

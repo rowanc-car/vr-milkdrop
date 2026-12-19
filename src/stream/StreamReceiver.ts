@@ -9,9 +9,9 @@
  */
 import { defaultStorage, readItem, writeItem, type StorageLike } from './allowList';
 import { BrokerLink, browserPeerFactory, parseSenderMessage } from './peer';
-import type { DataConnectionLike, MediaConnectionLike, PeerFactory, PeerLike, SenderMessage } from './peer';
+import type { ControlAction, DataConnectionLike, MediaConnectionLike, PeerFactory, PeerLike, SenderMessage } from './peer';
 import { formatCode, generateReceiverId, isReceiverId, normaliseCode, peerOptionsFromLocation, senderPeerId } from './pairing';
-import { preferCodec } from './sdp';
+import { musicOpus, preferCodec } from './sdp';
 
 export type { DataConnectionLike, MediaConnectionLike, PeerLike, PeerErrorLike } from './peer';
 export type { StorageLike } from './allowList';
@@ -36,6 +36,8 @@ export class StreamReceiver {
   private detail = '';
   private readonly stateListeners = new Set<StateListener>();
   private readonly streamListeners = new Set<StreamListener>();
+  private readonly infoListeners = new Set<(info: { track: string; playing: boolean }) => void>();
+  private _info: { track: string; playing: boolean } | null = null;
   private readonly storage: StorageLike;
   private readonly factory: PeerFactory;
   /** Stable across visits, so the PC can remember this headset. */
@@ -114,6 +116,26 @@ export class StreamReceiver {
     return () => this.streamListeners.delete(cb);
   }
 
+  /** Music mode: what the PC says it is playing. Null until it says. */
+  get info(): { track: string; playing: boolean } | null {
+    return this._info;
+  }
+
+  onInfo(cb: (info: { track: string; playing: boolean }) => void): () => void {
+    this.infoListeners.add(cb);
+    return () => this.infoListeners.delete(cb);
+  }
+
+  /** Music mode: ask the PC for the next or previous track, or to play/pause. Ignored when not connected. */
+  sendControl(action: ControlAction): void {
+    if (!this.data || !this.dataOpen) return;
+    try {
+      this.data.send({ type: 'control', action });
+    } catch (err) {
+      console.warn('Stream: control send failed', err);
+    }
+  }
+
   // ---- Connecting ----
 
   private openData(): void {
@@ -153,6 +175,10 @@ export class StreamReceiver {
 
   private onMessage(msg: SenderMessage): void {
     switch (msg.type) {
+      case 'info':
+        this._info = { track: msg.track, playing: msg.playing };
+        for (const cb of this.infoListeners) cb(this._info);
+        break;
       case 'approved':
         writeItem(this.storage, CODE_KEY, this.code ?? '');
         if (this.call) break; // the picture overtook the reply
@@ -209,7 +235,7 @@ export class StreamReceiver {
     });
     call.on('error', (err) => console.warn('Stream: call error', err?.type, err?.message));
     // Receive only. Ask for H264 too, so the Quest's hardware decoder gets used.
-    call.answer(undefined, { sdpTransform: (sdp) => preferCodec(sdp, 'H264') });
+    call.answer(undefined, { sdpTransform: (sdp) => musicOpus(preferCodec(sdp, 'H264')) });
   }
 
   // ---- Trouble ----

@@ -56,3 +56,37 @@ function reorderMLine(mLine: string, section: string[], want: string): string {
   const rest = payloads.filter((pt) => !front.includes(pt));
   return [...head, ...front, ...rest].join(' ');
 }
+
+/**
+ * Asks for music-quality sound. WebRTC's Opus defaults are tuned for speech (mono, ~32 kbps);
+ * these fmtp parameters request stereo at up to 256 kbps. An fmtp line describes what that side
+ * wants to RECEIVE, so the headset's answer is the one that matters; the PC's offer carries it too
+ * (sprop-stereo says "I will send stereo"). SDP without Opus comes back unchanged.
+ */
+export function musicOpus(sdp: string): string {
+  const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
+  const lines = sdp.split(eol);
+  const opus = new Set<string>();
+  for (const line of lines) {
+    const m = /^a=rtpmap:(\d+) opus\//i.exec(line);
+    if (m) opus.add(m[1]);
+  }
+  if (opus.size === 0) return sdp;
+  const want: Record<string, string> = { stereo: '1', 'sprop-stereo': '1', maxaveragebitrate: '256000' };
+  const seen = new Set<string>();
+  const out = lines.map((line) => {
+    const m = /^a=fmtp:(\d+) (.*)$/.exec(line);
+    if (!m || !opus.has(m[1])) return line;
+    seen.add(m[1]);
+    const params = m[2].split(';').map((p) => p.trim()).filter((p) => p && !(p.split('=')[0] in want));
+    for (const [k, v] of Object.entries(want)) params.push(`${k}=${v}`);
+    return `a=fmtp:${m[1]} ${params.join(';')}`;
+  });
+  // An Opus payload with no fmtp line at all gets one, right after its rtpmap.
+  for (const pt of opus) {
+    if (seen.has(pt)) continue;
+    const at = out.findIndex((line) => new RegExp(`^a=rtpmap:${pt} opus/`, 'i').test(line));
+    out.splice(at + 1, 0, `a=fmtp:${pt} ${Object.entries(want).map(([k, v]) => `${k}=${v}`).join(';')}`);
+  }
+  return out.join(eol);
+}

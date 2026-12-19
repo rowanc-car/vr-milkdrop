@@ -80,8 +80,9 @@ function refreshPool(): void {
 
 bus.on('nextPreset', () => presetManager?.next());
 bus.on('prevPreset', () => presetManager?.prev());
-bus.on('togglePlay', () => audio.togglePlay());
-bus.on('nextTrack', () => audio.nextTrack());
+// While the PC is playing a music folder for us, play/pause and next are its to do.
+bus.on('togglePlay', () => (pcMusic() ? receiver.sendControl('toggle') : audio.togglePlay()));
+bus.on('nextTrack', () => (pcMusic() ? receiver.sendControl('next') : audio.nextTrack()));
 bus.on('toggleMenu', () => menu.toggle(camera));
 bus.on('favourite', () => {
   const name = presetManager?.currentName;
@@ -116,9 +117,9 @@ screen.onFiles((files) => {
   screen.setTrackCount(audio.trackCount);
   screen.setMicOn(false); // picking music leaves microphone mode
 });
-// Made by scripts/make-demo-music.mjs (committed as an MP3 in public/music/). Relative, because the build uses base './'
+// Made by scripts/make-demo-music-2.mjs and make-demo-music.mjs (committed as MP3s in public/music/). Relative, because the build uses base './'
 // and may be served from a sub-path.
-const DEMO_TRACKS = ['music/demo.mp3'];
+const DEMO_TRACKS = ['music/deep-house.mp3', 'music/demo.mp3'];
 screen.onDemo(() => {
   screen.clearMessage();
   stopPcStream();
@@ -247,9 +248,18 @@ screen.onStream((code) => {
 });
 receiver.onState((state, detail) => {
   const active = state !== 'idle' && state !== 'error';
-  screen.setStreamStatus(detail, active, state === 'live');
+  const text = state === 'live' && pcMusic() ? MUSIC_STATUS : detail;
+  screen.setStreamStatus(text, active, state === 'live');
 });
-receiver.onStream((stream) => setPcStream(stream));
+const MUSIC_STATUS = 'Playing music from the PC.';
+receiver.onStream((stream) => {
+  setPcStream(stream);
+  if (stream && !hasPicture(stream)) screen.setStreamStatus(MUSIC_STATUS, true, true);
+});
+
+const hasPicture = (stream: MediaStream): boolean => stream.getVideoTracks().length > 0;
+/** The PC is sending sound only: a music folder, played and controlled from here. */
+const pcMusic = (): boolean => pcStream !== null && !hasPicture(pcStream);
 
 function stopPcStream(): void {
   if (receiver.state === 'idle') return;
@@ -398,7 +408,7 @@ function setPcStream(stream: MediaStream | null): void {
   pcStream = stream;
   if (!domeLayer) return; // applied in begin() once the layers exist
   domeLayer.setStream(stream);
-  if (stream) audio.useStream(stream);
+  if (stream) audio.useStream(stream, !hasPicture(stream));
   else if (audio.source === 'stream') {
     audio.useStream(null);
     if (mode !== 'start') void audio.play(); // fall back to the playlist, if there is one
@@ -450,10 +460,11 @@ function updateMenuState(): void {
   if (!menu.visible || !presetManager) return;
   const name = presetManager.currentName ?? '';
   menuState.presetName = name;
-  menuState.trackName = audio.currentTrackName ?? '';
+  const pcInfo = pcMusic() ? receiver.info : null;
+  menuState.trackName = pcInfo?.track || (audio.currentTrackName ?? '');
   menuState.isFavourite = name !== '' && favourites.has(name);
   menuState.favouritesOnly = favouritesOnly;
-  menuState.playing = audio.isPlaying;
+  menuState.playing = pcInfo ? pcInfo.playing : audio.isPlaying;
   menu.setState(menuState);
 }
 
@@ -489,6 +500,12 @@ function onResize(): void {
   },
   get presetCount() {
     return presetManager?.size ?? 0;
+  },
+  get pcTrack() {
+    return pcMusic() ? (receiver.info?.track ?? '') : '';
+  },
+  get audioSource() {
+    return audio.source;
   },
   get streaming() {
     return domeLayer?.isStreaming ?? false;

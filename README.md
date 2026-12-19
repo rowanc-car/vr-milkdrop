@@ -48,6 +48,11 @@ run on the Quest) becomes the 3D landscape, and whatever the PC plays drives the
    It remembers that headset, and the headset remembers the code.
 4. Press **Enter VR**.
 
+**Music from a PC folder.** The same page has a second mode, **A music folder**: choose a folder on the PC
+(or a shared drive it can see) and the songs play in the headset, in stereo, with the headset's own visuals.
+Next track and play/pause on the headset's menu control the PC. The files stay on the PC; only the sound is
+sent. `npm run test:music` checks this end to end.
+
 How it connects: a public connection service (PeerJS) introduces the two devices to each other. The picture
 and sound then travel directly between them over the home network. Nothing is sent to a headset that hasn't
 been allowed on the PC, and **New code** on the sender page forgets all headsets.

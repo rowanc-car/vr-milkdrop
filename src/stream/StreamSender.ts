@@ -7,10 +7,10 @@
  * after an explicit Allow or a remembered one. One headset watches at a time.
  */
 import { AllowList, defaultStorage, readItem, writeItem, type StorageLike } from './allowList';
-import { BrokerLink, browserPeerFactory, parseHello } from './peer';
-import type { DataConnectionLike, MediaConnectionLike, PeerFactory, PeerLike, SenderMessage } from './peer';
+import { BrokerLink, browserPeerFactory, parseControl, parseHello } from './peer';
+import type { ControlAction, DataConnectionLike, MediaConnectionLike, PeerFactory, PeerLike, SenderMessage } from './peer';
 import { generateCode, isReceiverId, normaliseCode, peerOptionsFromLocation, senderPeerId } from './pairing';
-import { preferCodec } from './sdp';
+import { musicOpus, preferCodec } from './sdp';
 
 export type { DataConnectionLike, MediaConnectionLike, PeerLike, PeerErrorLike } from './peer';
 export type { StorageLike } from './allowList';
@@ -62,6 +62,8 @@ export class StreamSender {
   private stream: MediaStream | null = null;
   private readonly statusListeners = new Set<(s: SenderStatus) => void>();
   private readonly requestListeners = new Set<(r: HeadsetRequest | null) => void>();
+  private readonly controlListeners = new Set<(action: ControlAction) => void>();
+  private info: { track: string; playing: boolean } | null = null;
   /** The connection behind the request on show, so listeners hear only about changes. */
   private shownConn: DataConnectionLike | null = null;
 
@@ -138,6 +140,18 @@ export class StreamSender {
   }
 
   /** The headset waiting for Allow / Deny, or null when there's none (any more). */
+  /** Music mode: the headset asked for the next or previous track, or to play/pause. */
+  onControl(cb: (action: ControlAction) => void): () => void {
+    this.controlListeners.add(cb);
+    return () => this.controlListeners.delete(cb);
+  }
+
+  /** Music mode: tell the headset what is playing (also sent to a headset that connects later). */
+  setInfo(info: { track: string; playing: boolean } | null): void {
+    this.info = info;
+    if (info && this.active) this.send(this.active.conn, { type: 'info', ...info });
+  }
+
   onRequest(cb: (r: HeadsetRequest | null) => void): () => void {
     this.requestListeners.add(cb);
     return () => this.requestListeners.delete(cb);
@@ -152,7 +166,13 @@ export class StreamSender {
     }
     conn.on('data', (raw) => {
       const hello = parseHello(raw);
-      if (hello) this.onHello(conn, hello.name);
+      if (hello) {
+        this.onHello(conn, hello.name);
+        return;
+      }
+      // Controls count only from the headset that was allowed and is connected now.
+      const action = parseControl(raw);
+      if (action && this.active?.conn === conn) for (const cb of this.controlListeners) cb(action);
     });
     conn.on('close', () => this.onClosed(conn));
     conn.on('error', (err) => console.warn('Stream: headset connection error', err?.type, err?.message));
@@ -200,6 +220,7 @@ export class StreamSender {
     }
     this.active = { conn, name };
     this.send(conn, { type: 'approved', sharing: this.stream !== null });
+    if (this.info) this.send(conn, { type: 'info', ...this.info });
     this.callActive();
     this.emitStatus();
   }
@@ -222,7 +243,9 @@ export class StreamSender {
     const peer = this.link?.current;
     if (!peer || !this.active || !this.stream || this.call) return;
     // H264 first, so the graphics card does the encoding.
-    const call = peer.call(this.active.conn.peer, this.stream, { sdpTransform: (sdp) => preferCodec(sdp, 'H264') });
+    const call = peer.call(this.active.conn.peer, this.stream, {
+      sdpTransform: (sdp) => musicOpus(preferCodec(sdp, 'H264')),
+    });
     if (!call) return; // lost the broker; brokerReady() calls again
     this.call = call;
     this.receiving = false;

@@ -85,16 +85,34 @@ export type SenderMessage =
   /** The PC stopped sharing; the connection stays up for when it starts again. */
   | { type: 'stopped' }
   /** Another headset took over: only one watches at a time. */
-  | { type: 'replaced' };
+  | { type: 'replaced' }
+  /** Music mode: what the PC is playing, for the headset's menu. */
+  | { type: 'info'; track: string; playing: boolean };
 
-const SENDER_TYPES = new Set(['approved', 'denied', 'stopped', 'replaced']);
+const SENDER_TYPES = new Set(['approved', 'denied', 'stopped', 'replaced', 'info']);
 
 export function parseSenderMessage(data: unknown): SenderMessage | null {
   if (typeof data !== 'object' || data === null) return null;
   const { type, sharing } = data as { type?: unknown; sharing?: unknown };
   if (typeof type !== 'string' || !SENDER_TYPES.has(type)) return null;
   if (type === 'approved') return { type, sharing: sharing !== false };
+  if (type === 'info') {
+    const { track, playing } = data as { track?: unknown; playing?: unknown };
+    return { type, track: typeof track === 'string' ? track.slice(0, 200) : '', playing: playing === true };
+  }
   return { type } as SenderMessage;
+}
+
+/** What a headset may ask of a PC that is playing music for it. */
+export const CONTROL_ACTIONS = ['next', 'prev', 'toggle'] as const;
+export type ControlAction = (typeof CONTROL_ACTIONS)[number];
+
+/** A control message from the headset, or null for anything else. */
+export function parseControl(data: unknown): ControlAction | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, action } = data as { type?: unknown; action?: unknown };
+  if (type !== 'control') return null;
+  return (CONTROL_ACTIONS as readonly unknown[]).includes(action) ? (action as ControlAction) : null;
 }
 
 /** The headset's name as the PC will show it: plain text, short, never empty. */

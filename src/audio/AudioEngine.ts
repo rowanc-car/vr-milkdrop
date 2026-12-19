@@ -163,11 +163,13 @@ export class AudioEngine {
   }
 
   /**
-   * Analyse the sound of a stream from the PC (see src/stream). Like the microphone it is never
-   * played back here: the music is already playing in the room. Call start() first.
+   * Analyse the sound of a stream from the PC (see src/stream). Call start() first.
+   * `audible` false (a shared screen): like the microphone it is not played here, because the music
+   * is already playing in the room. `audible` true (the PC is sending a music folder): it is also
+   * played in the headset, which is the only place it can be heard.
    * `null` (or stopMicrophone()) returns to the files.
    */
-  useStream(stream: MediaStream | null): void {
+  useStream(stream: MediaStream | null, audible = false): void {
     this.stopMicrophone();
     if (!stream) return;
     const ctx = this.context;
@@ -182,6 +184,7 @@ export class AudioEngine {
       void pump.play().catch(() => {});
       node = ctx.createMediaStreamSource(stream);
       node.connect(this.sourceNode);
+      if (audible) node.connect(ctx.destination);
     }
     this.el.pause();
     this.mic = { stream, node, kind: 'stream', pump };

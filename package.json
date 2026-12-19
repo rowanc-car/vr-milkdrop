@@ -12,7 +12,8 @@
     "make-test-track": "node scripts/make-test-track.mjs",
     "test:xr": "node scripts/xr-check.mjs",
     "test:stream": "node scripts/stream-check.mjs",
-    "build-presets": "node scripts/build-preset-library.mjs"
+    "build-presets": "node scripts/build-preset-library.mjs",
+    "test:music": "node scripts/music-check.mjs"
   },
   "dependencies": {
     "butterchurn": "^2.6.7",

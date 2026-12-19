@@ -42,6 +42,20 @@
       button:disabled { opacity: 0.4; cursor: default; }
       button[hidden] { display: none; }
       .hint { margin: 0; color: #8f88a8; font-size: 0.85rem; line-height: 1.4; }
+      [hidden] { display: none !important; }
+      .mode { display: flex; flex-direction: column; gap: 14px; }
+      label.pick { display: block; padding: 14px; border: 1px dashed #888; border-radius: 10px; cursor: pointer; text-align: center; }
+      label.pick input { display: none; }
+      #now-playing { text-align: center; font-size: 1.05rem; min-height: 1.4em; }
+      .transport { display: flex; gap: 8px; }
+      .transport button { flex: 1; }
+      #track-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; border: 1px solid #333; border-radius: 12px; }
+      #track-list:empty { display: none; }
+      #track-list li { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #222; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #track-list li small { color: #8f88a8; margin-left: 8px; }
+      #track-list li:hover { background: #1c1430; }
+      #track-list li[aria-current="true"] { background: #2a1d55; }
+      .checks { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; color: #ccc; }
     </style>
   </head>
   <body>
@@ -49,11 +63,22 @@
       <h1>Stream from PC</h1>
       <p class="lead">Shows this PC's screen in the VR MilkDrop headset app, with the music driving the 3D visuals.</p>
 
-      <ol class="steps">
+      <div class="choices" role="radiogroup" aria-label="What to send to the headset">
+        <label><input type="radio" name="mode" value="screen" checked /><span>This PC's screen (MilkDrop)</span></label>
+        <label><input type="radio" name="mode" value="music" /><span>A music folder</span></label>
+      </div>
+
+      <ol class="steps" id="screen-steps">
         <li>Start <b>MilkDrop</b> full screen and play some music.</li>
         <li>Click <b>Start sharing</b> below, choose <b>Entire screen</b> and tick <b>Also share system audio</b>.</li>
         <li>In the headset, choose <b>Stream from PC</b> and type the code shown here.
           The first time, this page asks whether to allow the headset: click <b>Allow</b>.</li>
+      </ol>
+      <ol class="steps" id="music-steps" hidden>
+        <li>Click <b>Choose music folder</b> below and pick a folder on this PC or a shared drive.</li>
+        <li>In the headset, choose <b>Stream from PC</b> and type the code shown here.
+          The first time, this page asks whether to allow the headset: click <b>Allow</b>.</li>
+        <li>The music plays in the headset. Skip tracks from the headset's wrist menu, or here.</li>
       </ol>
 
       <section class="code-box" aria-label="Pairing code">
@@ -79,6 +104,7 @@
 
       <div id="message" role="alert"></div>
 
+      <div id="screen-mode" class="mode">
       <button id="start" type="button">Start sharing</button>
       <button id="stop" class="secondary" type="button" hidden>Stop sharing</button>
 
@@ -94,11 +120,34 @@
         </div>
         <p class="hint">If the picture in the headset stutters or smears, try 720p or 30 fps.</p>
       </fieldset>
+      </div>
+
+      <div id="music-mode" class="mode" hidden>
+        <label class="pick">
+          Choose music folder
+          <input id="music-folder" type="file" webkitdirectory multiple />
+        </label>
+        <div id="now-playing" role="status"></div>
+        <div class="transport">
+          <button id="music-prev" class="secondary" type="button" disabled>◀ Previous</button>
+          <button id="music-toggle" type="button" disabled>Play</button>
+          <button id="music-next" class="secondary" type="button" disabled>Next ▶</button>
+        </div>
+        <div class="checks">
+          <label><input id="music-shuffle" type="checkbox" /> Shuffle</label>
+          <label><input id="music-local" type="checkbox" /> Also play on this PC</label>
+        </div>
+        <ul id="track-list" aria-label="Tracks"></ul>
+        <p class="hint">
+          The songs stay on this PC: only the sound is sent, in stereo, to the headset you allowed.
+          Playback waits while no headset is listening.
+        </p>
+      </div>
 
       <button id="new-code" class="quiet" type="button">New code</button>
       <p class="hint">
         A new code also forgets every headset allowed so far. Keep this tab open while streaming;
-        it can stay behind MilkDrop.
+        it can stay behind other windows.
       </p>
     </main>
     <script type="module" src="/src/sender.ts"></script>
