@@ -4,9 +4,12 @@ An immersive music visualizer for the Meta Quest 3 that runs in the Quest browse
 
 Each MilkDrop preset (rendered by [Butterchurn](https://github.com/jberg/butterchurn)) becomes a 3D
 landscape around you: the picture is wrapped around the viewer kaleidoscope-style and raised into
-relief by its own brightness, so bright forms rise toward you with real depth. Dust particles take
-the picture's colours, crystals mirror it, and ribbons of light trace the music's waveform. Every
-preset change reshapes and recolours the whole world.
+relief by its own brightness, so bright forms rise toward you with real depth. The landscape heaves
+with the music and every beat sends a ring rippling across it. Dust particles take the picture's
+colours, glass crystals and a swarm of shards mirror it, and ribbons of light trace the music's
+waveform. Point a hand at the landscape and it swells toward you; pull the trigger (or pinch) and a
+ripple spreads from that spot; sparks trail from your hands. Every preset change reshapes and
+recolours the whole world.
 
 **Live: <https://rowanc-car.github.io/vr-milkdrop/>** (open it in the Quest browser, or in Chrome or Edge on a computer)
 
@@ -72,6 +75,8 @@ PC, and playback on a real Quest.
 | Previous / next preset | ← / → | flick a thumbstick | pinch and swipe (right hand) |
 | Menu | M | A or X | turn the left palm up |
 | Press a menu button | click | point + trigger | point + pinch |
+| Push on the landscape | move the mouse over it | point at it; squeeze trigger or grip to push harder | point at it; hold a pinch to push harder |
+| Send out a ripple | click | pull the trigger | pinch |
 | Play / pause | Space | menu | menu |
 | Next track | N | menu | menu |
 | Favourite this preset | F | menu | menu |
@@ -130,8 +135,10 @@ placement, the microphone and the Quest file picker.
   Both sources feed one tap node that the analyser and Butterchurn read; only the files reach the speakers.
 - `src/layers/`: the visuals. Each one implements `Layer` (`init`, `update(dt, audio)`, `setEnabled`, `dispose`):
   `DomeLayer` (Butterchurn's picture as a relief landscape; `DepthField` is its smoothed height map),
-  `ParticleLayer`, `ShapesLayer` (mirror crystals) and `RibbonsLayer` (the waveform as rings of light with
-  trails). New visuals are new layers.
+  `ParticleLayer`, `ShapesLayer` (glass crystals and shards), `RibbonsLayer` (the waveform as rings of
+  light with trails) and `HandSparksLayer` (sparks from the hands). New visuals are new layers.
+- `src/interaction/`: `TouchField`, the one shared record of ripples (from beats, triggers and pinches)
+  and of where each hand is pointing. The landscape and the dust read it in their shaders.
 - `src/presets/`: the preset library (`PresetLibrary`: about 1,750 presets, the first 395 bundled and the rest
   fetched in the background a batch at a time; `DullDetector` skips any that render black), preset cycling and favourites (the main pack's 100 presets at startup; the extra packs'
   ~300 more load in the background a moment later), plus the preset "mood" (`PresetMood`, `palette`): each

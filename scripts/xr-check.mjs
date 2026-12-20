@@ -94,6 +94,22 @@ async function openInVR(inputMode, extraQuery = '') {
   await press('left', 'x-button');
   check('X closes it', (await state()).menu === false);
 
+  // Touch: a controller pushes on the surroundings where it points, harder with the trigger held,
+  // and sparks stream from it.
+  const touchState = () => page.evaluate(() => ({ p: window.__vrmd.pointing, sparks: window.__vrmd.sparks }));
+  let t = await touchState();
+  check('pointing controllers push on the landscape', t.p[0] > 0.2 && t.p[0] < 0.5 && t.p[1] > 0.2, `strength ${t.p.map((v) => v.toFixed(2))}`);
+  check('sparks stream from the controllers', t.sparks > 20, `${t.sparks} alight`);
+  await page.evaluate(() => window.xrDevice.controllers.right.updateButtonValue('trigger', 1));
+  await page.waitForTimeout(600);
+  t = await touchState();
+  await shot('xr-touch');
+  check('trigger held → full push', Math.max(t.p[0], t.p[1]) > 0.9, `strength ${t.p.map((v) => v.toFixed(2))}`);
+  await page.evaluate(() => window.xrDevice.controllers.right.updateButtonValue('trigger', 0));
+  await page.waitForTimeout(600);
+  t = await touchState();
+  check('trigger released → back to a light push', Math.max(t.p[0], t.p[1]) < 0.5);
+
   // Make the page slow on purpose (CPU throttled 20x), so this doesn't depend on the test machine.
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 });

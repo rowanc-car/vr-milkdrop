@@ -16,12 +16,17 @@ import type { AudioSnapshot } from '../audio/types';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { extractPalette } from '../presets/palette';
 import { DEFAULT_PALETTE, type PresetFrame } from '../presets/PresetMood';
-import { DEPTH_FIELD_SIZE, DepthField } from './DepthField';
+import { DepthField } from './DepthField';
 import { DOME_FRAGMENT_SHADER, DOME_VERTEX_SHADER } from './domeMapping';
+import { TouchField, touchUniforms } from '../interaction/TouchField';
 
 /** Relief radii: the darkest parts of the picture sit at FAR, the brightest rise to NEAR. */
-export const DOME_FAR = 26;
-export const DOME_NEAR = 9;
+// Close enough for the two eyes to see the difference: 15 m and 5 m are about 12 px apart in
+// stereo on a Quest 3, against 6 px for the 26 m and 9 m this started with.
+export const DOME_FAR = 15;
+export const DOME_NEAR = 5;
+const SWELL_REST = 0.5; // m: the slow lobes with no music
+const SWELL_LOUD = 1.3; // m more at full volume
 /** A video from the PC is wide, so it gets fewer, wider copies: 90° each (~21 px/degree at 1080p). */
 const STREAM_TILES_AROUND = 4;
 /** A double preset is a blend this long: it never finishes within a session. */
@@ -119,12 +124,15 @@ export class DomeLayer implements Layer {
       uniforms: {
         uPicture: picture,
         uDepth: { value: depth.texture },
-        uDepthTexel: { value: 1 / DEPTH_FIELD_SIZE },
         uTiles: { value: tiles },
         uNear: { value: DOME_NEAR },
         uFar: { value: DOME_FAR },
         uRelief: { value: ctx.quality.relief ? 1 : 0 },
         uBrightness: { value: 1 },
+        uReliefGain: { value: 0.9 },
+        uSwell: { value: SWELL_REST },
+        uTime: { value: 0 },
+        ...touchUniforms(ctx.touch ?? new TouchField()),
       },
       vertexShader: DOME_VERTEX_SHADER,
       fragmentShader: DOME_FRAGMENT_SHADER,
@@ -216,11 +224,16 @@ export class DomeLayer implements Layer {
     this.picture.value = texture;
   }
 
-  update(dt: number, _audio: AudioSnapshot): void {
+  update(dt: number, audio: AudioSnapshot): void {
     if (!this.enabled || !this.visualizer || !this.texture) return;
     if (this.mesh) {
-      const u = this.mesh.material.uniforms.uRelief;
-      u.value += (this.reliefTarget - u.value) * (1 - Math.exp(-dt * 4));
+      const u = this.mesh.material.uniforms;
+      u.uRelief.value += (this.reliefTarget - u.uRelief.value) * (1 - Math.exp(-dt * 4));
+      // The landscape breathes with the music: the relief deepens on the bass and the slow lobes
+      // grow with the volume. Eased, so it heaves instead of twitching.
+      u.uTime.value += dt;
+      u.uReliefGain.value += (0.8 + 0.3 * audio.bass - u.uReliefGain.value) * (1 - Math.exp(-dt / 0.12));
+      u.uSwell.value += (SWELL_REST + SWELL_LOUD * audio.volume - u.uSwell.value) * (1 - Math.exp(-dt / 0.6));
     }
     if (this.video) {
       // The video updates itself; Butterchurn rests. The relief and palette still follow the picture.

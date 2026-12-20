@@ -1,10 +1,10 @@
 /** PURE: deterministic per-particle attributes for ParticleLayer. */
 
 export const PARTICLE_MIN_RADIUS = 3; // m; × 0.94 (lowest breathing point) stays > 2 m
-export const PARTICLE_MAX_RADIUS = 30; // m; well inside the 50 m dome
+export const PARTICLE_MAX_RADIUS = 15; // m; the landscape's far side (anything beyond is hidden)
 
 export interface ParticleSeeds {
-  radius: Float32Array; // m, 3..30, even density per volume
+  radius: Float32Array; // m, 3..15, even density per volume
   theta: Float32Array; // 0..2π around the vertical axis
   phi: Float32Array; // 0..π from +Y, uniform on the sphere
   speed: Float32Array; // 0.5..1.0, multiplier on the swirl rate
@@ -27,7 +27,7 @@ export function makeParticleSeeds(count: number, rng: () => number = Math.random
   };
   for (let i = 0; i < count; i++) {
     const r = Math.cbrt(R3_MIN + (R3_MAX - R3_MIN) * rng());
-    // Guard against float32 rounding pushing a value just outside 3..30.
+    // Guard against float32 rounding pushing a value just outside 3..15.
     s.radius[i] = Math.min(PARTICLE_MAX_RADIUS, Math.max(PARTICLE_MIN_RADIUS, r));
     s.theta[i] = rng() * TAU;
     s.phi[i] = Math.acos(1 - 2 * rng());

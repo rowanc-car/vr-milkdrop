@@ -2,6 +2,7 @@ import { Vector3, type Camera, type Scene, type Texture, type Vector2, type WebG
 import type { AudioSnapshot } from '../audio/types';
 import type { Quality } from '../config/quality';
 import type { Mood } from '../presets/PresetMood';
+import type { TouchField } from '../interaction/TouchField';
 
 /**
  * Where the viewer's head is: `local-floor` puts the head ~1.6 m above the origin in VR,
@@ -29,6 +30,8 @@ export interface LayerContext {
    * uses this same object, so swapping its value swaps the picture everywhere at once.
    */
   picture?: { uniform: { value: Texture }; tiles: Vector2 };
+  /** Ripples and pointing hands (see TouchField). One live object shared by every layer. */
+  touch?: TouchField;
 }
 
 export interface Layer {

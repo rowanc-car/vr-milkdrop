@@ -8,6 +8,8 @@
  *
  * The GLSL and TS versions of the mirror formula must stay identical.
  */
+import { TOUCH_GLSL } from '../interaction/TouchField';
+
 export function mirrorTile(t: number, tiles: number): number {
   const x = (t * tiles) / 2;
   return Math.abs((x - Math.floor(x)) * 2 - 1);
@@ -48,48 +50,94 @@ vec3 pictureAt(vec3 dir) {
 }
 `;
 
+/** Nothing on the landscape comes closer than this (m), whatever is pushing it. */
+export const DOME_MIN_RADIUS = 3.4;
+const RIPPLE_METRES = 0.7; // how far a ripple's crest rises toward the viewer
+const POINT_METRES = 2.6; // how far the landscape swells where a hand points and squeezes
+
 /**
  * Relief: each vertex of the sphere is pulled toward the viewer by the brightness of the image
  * there (read from DepthField's small, smoothed copy), so the picture becomes a landscape with
- * real stereo depth. uRelief = 0 gives the flat dome back.
+ * real stereo depth. On top of that the whole surface heaves slowly in broad lobes (uSwell), beat
+ * and touch ripples run across it, and it swells toward a pointing hand (see TouchField).
+ * uRelief = 0 gives the flat dome back.
+ *
+ * The lighting is worked out here too, per vertex, from the shape actually drawn: slopes facing
+ * away darken and a soft light from above picks out one side of each hill. Shading is what makes
+ * the far parts read as solid, where the two eyes see almost the same thing.
  */
 export const DOME_VERTEX_SHADER = /* glsl */ `
 uniform sampler2D uDepth;
-uniform float uNear;   // m: radius of the brightest parts
-uniform float uFar;    // m: radius of the darkest parts
-uniform float uRelief; // 0..1
+uniform float uNear;       // m: radius of the brightest parts
+uniform float uFar;        // m: radius of the darkest parts
+uniform float uRelief;     // 0..1
+uniform float uReliefGain; // about 0.8..1.1: the relief breathes with the bass
+uniform float uSwell;      // m: amplitude of the slow lobes
+uniform float uTime;
 varying vec2 vUv;
+varying float vShade;
+varying float vGlow;
 ${IMAGE_COORDS_GLSL}
+${TOUCH_GLSL}
+
+// Same layout as three's SphereGeometry (and pictureAt).
+vec3 dirAt(vec2 uv) {
+  float phi = uv.x * 6.2831853;
+  float th = (1.0 - uv.y) * 3.14159265;
+  return vec3(-cos(phi) * sin(th), cos(th), sin(phi) * sin(th));
+}
+
+float radiusAt(vec2 uv, vec3 dir, out float height) {
+  // Curved so that mid-bright areas stay back and only the brightest peaks come close.
+  height = pow(smoothstep(0.04, 0.85, texture2D(uDepth, imageCoords(uv)).r), 1.3);
+  float lobes = sin(dir.x * 2.1 + uTime * 0.21) * sin(dir.y * 2.6 - uTime * 0.17) * sin(dir.z * 2.3 + uTime * 0.13);
+  float r = uFar - (uFar - uNear) * min(height * uReliefGain, 1.1)
+    - uSwell * lobes
+    - ${RIPPLE_METRES.toFixed(2)} * rippleAt(dir)
+    - ${POINT_METRES.toFixed(2)} * pointerAt(dir);
+  return mix(uFar, max(r, ${DOME_MIN_RADIUS.toFixed(2)}), uRelief);
+}
+
 void main() {
   vUv = uv;
-  float d = texture2D(uDepth, imageCoords(uv)).r;
-  float radius = mix(uFar, mix(uFar, uNear, smoothstep(0.04, 0.85, d)), uRelief);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(normalize(position) * radius, 1.0);
+  vec3 dir = dirAt(uv);
+  float h, unused;
+  vec3 p = dir * radiusAt(uv, dir, h);
+
+  // Two neighbours about 1.4° away give the slope of the surface as drawn.
+  vec2 uvA = uv + vec2(0.004, 0.0);
+  vec2 uvB = uv + vec2(0.0, 0.008);
+  vec3 dirA = dirAt(uvA);
+  vec3 dirB = dirAt(uvB);
+  vec3 n = cross(dirA * radiusAt(uvA, dirA, unused) - p, dirB * radiusAt(uvB, dirB, unused) - p);
+  float len = length(n);
+  n = len > 1e-7 ? n / len : -dir; // the poles
+  if (dot(n, dir) > 0.0) n = -n;   // face inward
+  float facing = dot(n, -dir);     // 1 where the surface squarely faces the viewer
+  // n + dir is zero on the flat sphere, so the light only shows where there is shape.
+  float lit = dot(n + dir, vec3(0.37, 0.86, 0.34));
+  // Capped a little above 1: bright presets must not burn out.
+  vShade = min((0.8 + 0.35 * h) * mix(0.5, 1.0, smoothstep(0.3, 0.97, facing)) * (1.0 + 0.4 * lit), 1.15);
+  vGlow = 0.4 * pointerAt(dir) + 0.3 * max(rippleAt(dir), 0.0);
+
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
 }
 `;
 
 export const DOME_FRAGMENT_SHADER = /* glsl */ `
 uniform sampler2D uPicture;
-uniform sampler2D uDepth;
 uniform float uBrightness;
 uniform float uRelief;
-uniform float uDepthTexel; // 1 / DepthField size
 varying vec2 vUv;
+varying float vShade;
+varying float vGlow;
 ${IMAGE_COORDS_GLSL}
 void main() {
-  vec2 st = imageCoords(vUv);
   // Butterchurn's output is already display-ready sRGB: pass it through, shaded only by the relief.
-  vec3 color = texture2D(uPicture, st).rgb;
-
-  // Light the landscape a little so its shape reads: peaks brighter, steep slopes darker.
-  // (Steep slopes are also where the picture is stretched, so this hides the stretching.)
-  float d = texture2D(uDepth, st).r;
-  float e = uDepthTexel * 1.5;
-  vec2 slope = vec2(
-    texture2D(uDepth, st + vec2(e, 0.0)).r - texture2D(uDepth, st - vec2(e, 0.0)).r,
-    texture2D(uDepth, st + vec2(0.0, e)).r - texture2D(uDepth, st - vec2(0.0, e)).r);
-  float shade = (0.82 + 0.3 * smoothstep(0.04, 0.85, d)) * (1.0 - 0.4 * clamp(length(slope) * 4.0, 0.0, 1.0));
-
-  gl_FragColor = vec4(color * mix(1.0, shade, uRelief) * uBrightness, 1.0);
+  vec3 color = texture2D(uPicture, imageCoords(vUv)).rgb;
+  color *= mix(1.0, vShade, uRelief);
+  // Where a hand points, and on a ripple's crest, the picture lights up a little.
+  color += (color * 0.6 + 0.05) * vGlow * uRelief;
+  gl_FragColor = vec4(color * uBrightness, 1.0);
 }
 `;

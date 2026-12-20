@@ -26,7 +26,7 @@ describe('makeParticleSeeds', () => {
     const s = makeParticleSeeds(5000, lcg(42));
     for (let i = 0; i < 5000; i++) {
       expect(s.radius[i]).toBeGreaterThanOrEqual(3);
-      expect(s.radius[i]).toBeLessThanOrEqual(30);
+      expect(s.radius[i]).toBeLessThanOrEqual(15);
       expect(s.theta[i]).toBeGreaterThanOrEqual(0);
       expect(s.theta[i]).toBeLessThanOrEqual(2 * Math.PI + 1e-5);
       expect(s.phi[i]).toBeGreaterThanOrEqual(0);
@@ -40,12 +40,12 @@ describe('makeParticleSeeds', () => {
     }
   });
 
-  it('radius extremes (rng 0 and ~1) stay within 3..30', () => {
+  it('radius extremes (rng 0 and ~1) stay within 3..15', () => {
     const lo = makeParticleSeeds(1, () => 0);
     const hi = makeParticleSeeds(1, () => 0.9999999);
     expect(lo.radius[0]).toBeCloseTo(PARTICLE_MIN_RADIUS, 4);
     expect(hi.radius[0]).toBeLessThanOrEqual(PARTICLE_MAX_RADIUS);
-    expect(hi.radius[0]).toBeGreaterThan(29.9);
+    expect(hi.radius[0]).toBeGreaterThan(14.9);
   });
 
   it('comfort: no particle comes within 2 m at the breathing low (x0.94) or pulse peak (x1.06)', () => {
@@ -60,11 +60,11 @@ describe('makeParticleSeeds', () => {
   it('density per volume is roughly even', () => {
     const n = 40000;
     const s = makeParticleSeeds(n, lcg(3));
-    // Fraction inside r should match (r^3 - 3^3) / (30^3 - 3^3).
-    const r = 15;
+    // Fraction inside r should match (r^3 - 3^3) / (15^3 - 3^3).
+    const r = 10;
     let inside = 0;
     for (const x of s.radius) if (x < r) inside++;
-    const expected = (r ** 3 - 27) / (27000 - 27);
+    const expected = (r ** 3 - 27) / (3375 - 27);
     expect(inside / n).toBeCloseTo(expected, 1);
   });
 

@@ -56,14 +56,16 @@ export class DepthField {
         uniform float uTexel;
         varying vec2 vUv;
         void main() {
-          // 8 taps spread over this texel's footprint: a cheap blur of the full-size image.
+          // 12 taps over about four texels: a cheap, wide blur of the full-size image. Wider than
+          // a texel on purpose: the dome has about one vertex per two texels, and detail finer
+          // than the mesh can carry turns the landscape into splinters.
           vec3 c = vec3(0.0);
-          for (int i = 0; i < 8; i++) {
-            float a = float(i) * 0.7853982;
-            float r = (i % 2 == 0) ? 0.35 : 0.8;
+          for (int i = 0; i < 12; i++) {
+            float a = float(i) * 2.3999632; // golden angle: an even spiral
+            float r = 2.2 * sqrt((float(i) + 0.5) / 12.0);
             c += texture2D(map, vUv + vec2(cos(a), sin(a)) * r * uTexel).rgb;
           }
-          c /= 8.0;
+          c /= 12.0;
           float lum = max(dot(c, vec3(0.299, 0.587, 0.114)), 0.6 * max(c.r, max(c.g, c.b)));
           // Alpha-blend over what is already there: an exponential moving average in time.
           gl_FragColor = vec4(vec3(lum), uBlend);

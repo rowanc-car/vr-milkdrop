@@ -13,6 +13,8 @@ import {
   type XRHandSpace,
   type XRTargetRaySpace,
 } from 'three';
+import type { TouchField } from '../interaction/TouchField';
+import { VIEWER_CENTER } from '../layers/Layer';
 import type { WristMenu } from '../ui/WristMenu';
 import type { Action, ActionSink } from './actions';
 import { PalmUp } from './palmUp';
@@ -35,6 +37,7 @@ interface Slot {
   buttonWasDown: boolean;
   hover: Action | null;
   pressed: Action | null; // menu button under the ray at selectstart
+  selecting: boolean; // trigger or pinch held
 }
 
 interface HapticPulse {
@@ -61,6 +64,7 @@ export class XRControls {
     private readonly camera: Camera,
     private readonly bus: ActionSink,
     private readonly menu: WristMenu,
+    private readonly touch?: TouchField,
   ) {
     const lineGeometry = new BufferGeometry().setFromPoints([new Vector3(0, 0, 0), new Vector3(0, 0, -RAY_LENGTH)]);
     const lineMaterial = new LineBasicMaterial({ color: 0xb59bff, transparent: true, opacity: 0.7 });
@@ -78,6 +82,7 @@ export class XRControls {
         buttonWasDown: false,
         hover: null,
         pressed: null,
+        selecting: false,
       };
       slot.ray.add(line);
       scene.add(slot.ray, slot.grip, slot.hand);
@@ -113,11 +118,33 @@ export class XRControls {
         slot.hover = this.menu.hitRay(this.raycaster.ray);
         if (slot.hover) hover = slot.hover;
       }
+      this.updateTouch(slot);
     }
     this.menu.setHover(hover);
   }
 
   // ---- Per-frame helpers ----
+
+  /** Tell the surroundings where this hand or controller is and what it is aiming at. */
+  private updateTouch(slot: Slot): void {
+    const touch = this.touch;
+    if (!touch) return;
+    const i = this.slots.indexOf(slot);
+    // Not while it is busy with the menu: aiming at a button, or holding the menu up.
+    const holdingMenu = this.menu.visible && this.menuAnchor === slot && !!slot.source?.hand;
+    if (!slot.ray.visible || slot.hover || slot.pressed || holdingMenu) return touch.clearPointer(i);
+    slot.ray.updateWorldMatrix(true, false);
+    const e = slot.ray.matrixWorld.elements; // column 3 = position, column 2 = +Z (the ray runs along -Z)
+    const buttons = slot.source?.hand ? undefined : slot.source?.gamepad?.buttons;
+    const squeeze = Math.max(slot.selecting ? 1 : 0, buttons?.[0]?.value ?? 0, buttons?.[1]?.value ?? 0);
+    touch.setPointer(
+      i,
+      e[12], e[13], e[14],
+      -e[8], -e[9], -e[10],
+      VIEWER_CENTER.x, VIEWER_CENTER.y, VIEWER_CENTER.z,
+      squeeze,
+    );
+  }
 
   private updateGamepad(slot: Slot, gamepad: Gamepad | undefined): void {
     if (!gamepad) return;
@@ -163,6 +190,7 @@ export class XRControls {
     slot.swipe.end();
     slot.buttonWasDown = false;
     slot.pressed = null;
+    slot.selecting = false;
     if (source.handedness === 'left') {
       this.menuAnchor = slot;
       if (source.hand) {
@@ -182,6 +210,8 @@ export class XRControls {
     slot.swipe.end();
     slot.pressed = null;
     slot.hover = null;
+    slot.selecting = false;
+    this.touch?.clearPointer(this.slots.indexOf(slot));
     if (this.menuAnchor === slot) {
       this.menuAnchor = null;
       this.menu.attachTo(null);
@@ -191,6 +221,9 @@ export class XRControls {
   private onSelectStart(slot: Slot): void {
     slot.pressed = this.menu.visible ? slot.hover : null;
     if (slot.pressed) return; // a press on the menu never starts a swipe
+    slot.selecting = true;
+    // A trigger pull or pinch sends a ripple out from wherever this hand is aiming.
+    if (this.touch?.rippleAtPointer(this.slots.indexOf(slot))) this.pulse(slot, 0.25, 20);
     const tip = slot.hand.joints['index-finger-tip'];
     if (slot.source?.hand && slot.source.handedness === 'right' && tip) slot.swipe.start(this.tipX(tip));
   }
@@ -198,6 +231,7 @@ export class XRControls {
   private onSelectEnd(slot: Slot): void {
     const pressed = slot.pressed;
     slot.pressed = null;
+    slot.selecting = false;
     slot.swipe.end();
     if (!pressed || !this.menu.visible) return;
     slot.ray.updateWorldMatrix(true, false);
@@ -207,8 +241,12 @@ export class XRControls {
 
   private emit(slot: Slot, action: Action): void {
     this.bus.emit(action);
+    this.pulse(slot, 0.4, 30);
+  }
+
+  private pulse(slot: Slot, intensity: number, ms: number): void {
     const actuators = (slot.source?.gamepad as (Gamepad & { hapticActuators?: readonly HapticPulse[] }) | undefined)
       ?.hapticActuators;
-    void actuators?.[0]?.pulse?.(0.4, 30);
+    void actuators?.[0]?.pulse?.(intensity, ms);
   }
 }

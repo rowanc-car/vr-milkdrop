@@ -15,12 +15,13 @@ import type { AudioSnapshot } from '../audio/types';
 import type { Mood } from '../presets/PresetMood';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './Layer';
 import { PARTICLE_FRAGMENT_SHADER, PARTICLE_VERTEX_SHADER } from './particleShaders';
-import { makeParticleSeeds } from './particleSeeds';
+import { makeParticleSeeds, PARTICLE_MAX_RADIUS, PARTICLE_MIN_RADIUS } from './particleSeeds';
+import { TouchField, touchUniforms } from '../interaction/TouchField';
 
 const XR_PIXEL_SCALE = 700; // per-eye projection isn't known up front; a sensible constant
 const HUE_DRIFT = 0.02; // palette cycles per second
 const MAX_FLOW = 0.6; // m/s of in/out drift at full preset zoom (comfort limit)
-const SHELL_DEPTH = 27; // m: particles live between 3 and 30 m
+const SHELL_DEPTH = PARTICLE_MAX_RADIUS - PARTICLE_MIN_RADIUS; // m: particles live in this shell
 
 /** A swirling cloud of soft additive point sprites; all motion is in the vertex shader. */
 export class ParticleLayer implements Layer {
@@ -66,6 +67,7 @@ export class ParticleLayer implements Layer {
         uPicture: ctx.picture?.uniform ?? { value: null },
         uTiles: { value: ctx.picture?.tiles ?? new Vector2(2, 1) },
         uPictureMix: { value: ctx.picture ? 0.75 : 0 },
+        ...touchUniforms(ctx.touch ?? new TouchField()),
       },
       vertexShader: PARTICLE_VERTEX_SHADER,
       fragmentShader: PARTICLE_FRAGMENT_SHADER,

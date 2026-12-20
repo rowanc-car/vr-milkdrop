@@ -8,7 +8,9 @@ import { DesktopLook } from './input/DesktopLook';
 import { DesktopPointer } from './input/DesktopPointer';
 import { bindKeyboard } from './input/keyboard';
 import { XRControls } from './input/XRControls';
+import { beatSource, TouchField } from './interaction/TouchField';
 import { DomeLayer } from './layers/DomeLayer';
+import { HandSparksLayer } from './layers/HandSparksLayer';
 import { VIEWER_CENTER, type Layer, type LayerContext } from './layers/Layer';
 import { ParticleLayer } from './layers/ParticleLayer';
 import { RibbonsLayer } from './layers/RibbonsLayer';
@@ -61,6 +63,12 @@ let driftTime = 0;
 // The current preset's character: `moodTarget` is read from the preset each frame, `mood` eases toward it.
 const mood = createMood();
 const moodTarget = createMood();
+// Ripples and pointing hands: what the viewer and the beat do to the surroundings.
+const touch = new TouchField();
+const beatFrom = [0, 1, 0];
+let sceneTime = 0;
+let handSparks: HandSparksLayer | undefined;
+let shapesLayer: ShapesLayer | undefined;
 
 // ---- Controls: input → Action → bus → handlers (raw input never touches visuals/audio) ----
 
@@ -167,8 +175,8 @@ if (hasWebGL2()) {
   renderer.xr.enabled = true;
   app.appendChild(renderer.domElement);
   look = new DesktopLook(camera, renderer.domElement);
-  new DesktopPointer(renderer.domElement, camera, menu, bus, () => mode === 'desktop');
-  xrControls = new XRControls(renderer, scene, camera, bus, menu);
+  new DesktopPointer(renderer.domElement, camera, menu, bus, () => mode === 'desktop', touch);
+  xrControls = new XRControls(renderer, scene, camera, bus, menu, touch);
   addEventListener('resize', onResize);
 } else {
   screen.setFatal(NO_WEBGL2);
@@ -284,6 +292,7 @@ async function begin(): Promise<boolean> {
       audio: { context: audio.context, sourceNode: audio.sourceNode },
       quality,
       mood,
+      touch,
     };
     const dome = new DomeLayer();
     try {
@@ -312,6 +321,10 @@ async function begin(): Promise<boolean> {
     const shapes = new ShapesLayer();
     await shapes.init(ctx);
     layers.push(shapes);
+    shapesLayer = shapes;
+    handSparks = new HandSparksLayer();
+    await handSparks.init(ctx);
+    layers.push(handSparks);
     presetManager = new PresetManager(presets, (p, blend, hold) => dome.loadPreset(p, blend, hold), {
       doubleChance: quality.doubles ? DOUBLE_CHANCE : 0,
     });
@@ -338,6 +351,8 @@ async function begin(): Promise<boolean> {
 
 function onSessionEnd(): void {
   audio.pause();
+  touch.clearPointer(0);
+  touch.clearPointer(1);
   menu.hide();
   mode = 'start';
   renderer?.setAnimationLoop(null);
@@ -386,7 +401,14 @@ function frame(time: number, xrFrame?: XRFrame): void {
   const snapshot = features.read(dt);
   if (realDt > 0) smoothedFps += (1 / realDt - smoothedFps) * 0.05;
   lastBass = snapshot.bass;
-  if (snapshot.beat) beatCount++;
+  if (snapshot.beat) {
+    beatCount++;
+    // Each beat drops a ring into the landscape, from a point that wanders slowly round the sky.
+    beatSource(sceneTime, beatFrom);
+    touch.addRipple(beatFrom[0], beatFrom[1], beatFrom[2], 0.35 + 0.4 * snapshot.bass);
+  }
+  sceneTime += dt;
+  touch.update(dt);
   if (!domeLayer?.isStreaming) {
     presetManager.update(dt, snapshot.beat); // no preset changes behind a PC stream
     watchForDullPreset(dt, snapshot.volume);
@@ -445,7 +467,10 @@ function applyQualityLevel(level: number): void {
     if (presetManager.double) presetManager.next();
   }
   if (level >= 2) domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
-  if (level >= 3) particleLayer?.setFraction(0.5);
+  if (level >= 3) {
+    particleLayer?.setFraction(0.5);
+    shapesLayer?.setDetail(0.5);
+  }
   if (level >= 4) ribbons?.setTrails(3);
   if (level >= 5) {
     particleLayer?.setFraction(0.2);
@@ -519,6 +544,21 @@ function onResize(): void {
   },
   get qualityLevel() {
     return governor?.level ?? 0;
+  },
+  /** Show one preset and stay on it (tests use it to compare like with like). */
+  showPreset(name: string) {
+    presetManager?.setPool([name]);
+    presetManager?.next();
+  },
+  get ripples() {
+    return touch.rippleCount;
+  },
+  /** Strength (0..1) with which each hand or controller is pushing on the surroundings. */
+  get pointing() {
+    return [touch.pointers[3], touch.pointers[7]];
+  },
+  get sparks() {
+    return handSparks?.alive ?? 0;
   },
 };
 

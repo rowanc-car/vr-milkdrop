@@ -202,7 +202,25 @@ Instead the browser engine is extended in steps:
    through Butterchurn's blend pattern; this runs both presets, so the quality governor turns it off first.
    Not started: more shapes and waves per preset, and MilkDrop 3's own preset format.
 
-## 12. Future (out of scope for v1)
+## 12. After the first headset session (2026-12-20)
+
+First report from a real Quest 3: 90 fps (11.1 ms), depth good, but "the background is flat with occasional
+pulsations" and the floating objects are "basic". Changes made in response:
+
+- **Background.** The relief was 26 m to 9 m away, where the two eyes see nearly the same thing. It is now
+  15 m to 5 m (about twice the stereo difference). The height map is blurred wider than the mesh spacing, so
+  the landscape is smooth hills, not splinters. Lighting is computed per vertex from the shape actually drawn
+  (slopes darken, a soft light from above), capped at 1.15 so bright presets don't burn out. The relief
+  deepens with the bass, broad slow lobes heave with the volume, and each beat drops a ripple from a point
+  that wanders round the sky. Nothing on the landscape comes closer than 3.4 m.
+- **Touch** (`src/interaction/TouchField`). Each hand or controller pushes the landscape up to 2.6 m toward
+  the viewer where it points (35% just pointing, 100% squeezing), the dust in that beam gathers and glows,
+  and a trigger pull or pinch starts a ripple there. Sparks stream from the hands (`HandSparksLayer`). The
+  desktop preview uses the mouse for the same.
+- **Objects.** `ShapesLayer` is now morphing glass crystals plus a swarm of shards in three belts.
+- The dust shell shrank from 3–30 m to 3–15 m to stay inside the nearer landscape.
+
+## 13. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,
   mirrored kaleidoscope-style; `R` toggles it and `D` dims the dome on desktop). The 3D layers also follow a
