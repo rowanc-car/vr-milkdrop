@@ -220,6 +220,22 @@ pulsations" and the floating objects are "basic". Changes made in response:
 - **Objects.** `ShapesLayer` is now morphing glass crystals plus a swarm of shards in three belts.
 - The dust shell shrank from 3–30 m to 3–15 m to stay inside the nearer landscape.
 
+**Fractal worlds** (`WorldLayer`, `worldShaders`), asked for the same day with a screenshot of a MilkDrop 3
+Menger-sponge preset ("would it look like we are inside the cube"). A streamed or built-in preset is a flat
+picture, so it cannot; a world traced in the headset from each eye can.
+
+- Sphere tracing in a fragment shader, per eye, into one half-float target (both eyes side by side, at most
+  768 × 832 each; rgb = colour, alpha = distance in metres), then a full-screen triangle per eye (three's eye
+  layers 1 and 2; layer 0 on desktop) draws it and writes real depth, so dust and sparks sort against it.
+- Sponge: endless Menger sponge, 9 m per unit; the viewer is on the axis of a 6 m tunnel, walls 3 m away and
+  only receding. Glide 0.3 m/s, constant, straight (wraps every 18 m unseen); can be stopped (Glide / P).
+  Landscape, crystals and ribbons are put away in this world.
+- Bulb: Mandelbulb about 10 m across, centre 9.5 m ahead, nearest point over 4 m; turns 2°/s; exponent
+  8 ± 1.3 drifting slowly plus slow bass. The landscape lies flat behind it.
+- Colour: the mood palette, plus a mirror of the MilkDrop picture; beats send light down the tunnel; pointing
+  hands light what they point at.
+- Cost is unmeasured on a real Quest. The quality governor lowers the traced resolution (80%, 65%, 50%).
+
 ## 13. Future (out of scope for v1)
 
 - **Full 3D world layers:** a first concept exists as `RibbonsLayer` (waveform rings of light with trails,

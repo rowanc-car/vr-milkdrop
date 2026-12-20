@@ -52,6 +52,7 @@ export class DomeLayer implements Layer {
   private every = 1;
   private frame = 0;
   private enabled = true;
+  private hidden = false;
   private reliefTarget = 1;
   private holdEase?: { from: number; seconds: number; target: number };
   private picture?: { value: Texture };
@@ -278,6 +279,15 @@ export class DomeLayer implements Layer {
     return this.reliefTarget === 1;
   }
 
+  /**
+   * Hide the landscape but keep the picture running: the fractal worlds replace it as the
+   * surroundings and still take their colours and reflections from it.
+   */
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    if (this.mesh) this.mesh.visible = this.enabled && !hidden;
+  }
+
   /** 1 = full, lower dims the dome into a backdrop for the 3D layers. */
   setBrightness(b: number): void {
     if (this.mesh) this.mesh.material.uniforms.uBrightness.value = b;
@@ -311,7 +321,7 @@ export class DomeLayer implements Layer {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (this.mesh) this.mesh.visible = on;
+    if (this.mesh) this.mesh.visible = on && !this.hidden;
   }
 
   dispose(): void {

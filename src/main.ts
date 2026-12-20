@@ -15,6 +15,7 @@ import { VIEWER_CENTER, type Layer, type LayerContext } from './layers/Layer';
 import { ParticleLayer } from './layers/ParticleLayer';
 import { RibbonsLayer } from './layers/RibbonsLayer';
 import { ShapesLayer } from './layers/ShapesLayer';
+import { WorldLayer, nextWorld, type World } from './layers/WorldLayer';
 import { Favourites, type StorageLike } from './presets/Favourites';
 import { DullDetector } from './presets/DullDetector';
 import { PresetManager } from './presets/PresetManager';
@@ -69,6 +70,10 @@ const beatFrom = [0, 1, 0];
 let sceneTime = 0;
 let handSparks: HandSparksLayer | undefined;
 let shapesLayer: ShapesLayer | undefined;
+let worldLayer: WorldLayer | undefined;
+let world: World = 'landscape';
+let wantRelief = quality.relief;
+let wantRibbons = true;
 
 // ---- Controls: input → Action → bus → handlers (raw input never touches visuals/audio) ----
 
@@ -98,14 +103,25 @@ bus.on('favourite', () => {
   favourites.toggle(name);
   if (favouritesOnly) refreshPool();
 });
-bus.on('toggleRibbons', () => ribbons?.setEnabled(!ribbons.isEnabled));
+bus.on('toggleRibbons', () => {
+  wantRibbons = !wantRibbons;
+  applyWorld();
+});
 bus.on('cycleDome', () => {
   domeLevel = (domeLevel + 1) % DOME_LEVELS.length;
   domeLayer?.setBrightness(DOME_LEVELS[domeLevel]);
 });
-bus.on('toggleRelief', () => domeLayer?.setRelief(!domeLayer.relief));
+bus.on('toggleRelief', () => {
+  wantRelief = !wantRelief;
+  applyWorld();
+});
+bus.on('cycleWorld', () => {
+  world = nextWorld(world);
+  applyWorld();
+});
 bus.on('toggleDrift', () => {
   drift = !drift;
+  worldLayer?.setGliding(drift);
 });
 bus.on('toggleFavouritesOnly', () => {
   favouritesOnly = !favouritesOnly;
@@ -322,6 +338,11 @@ async function begin(): Promise<boolean> {
     await shapes.init(ctx);
     layers.push(shapes);
     shapesLayer = shapes;
+    worldLayer = new WorldLayer();
+    await worldLayer.init(ctx);
+    worldLayer.setGliding(drift);
+    layers.push(worldLayer);
+    applyWorld();
     handSparks = new HandSparksLayer();
     await handSparks.init(ctx);
     layers.push(handSparks);
@@ -453,6 +474,22 @@ function watchForDullPreset(dt: number, volume: number): void {
   presetManager.next();
 }
 
+/**
+ * Put the chosen world around the viewer. The MilkDrop picture keeps running in all of them:
+ * the fractals mirror it and take its colours.
+ *  - landscape: the picture as relief, with crystals and ribbons.
+ *  - sponge: the viewer is inside the fractal, so the landscape, crystals and ribbons (which
+ *    would sit inside its walls) are put away; the dust and sparks stay.
+ *  - bulb: the Mandelbulb floats inside the picture, laid flat so its hills don't cut through it.
+ */
+function applyWorld(): void {
+  worldLayer?.setWorld(world);
+  domeLayer?.setHidden(world === 'sponge');
+  domeLayer?.setRelief(world === 'landscape' && wantRelief);
+  shapesLayer?.setEnabled(world === 'landscape');
+  ribbons?.setEnabled(world === 'landscape' && wantRibbons);
+}
+
 const QUALITY_STEPS = 5;
 const DOUBLE_CHANCE = 0.3; // share of preset changes that become a double preset
 
@@ -466,15 +503,20 @@ function applyQualityLevel(level: number): void {
     presetManager.setDoubleChance(0);
     if (presetManager.double) presetManager.next();
   }
-  if (level >= 2) domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
+  if (level >= 2) {
+    domeLayer?.setUpdateEvery(Math.max(2, quality.domeEvery));
+    worldLayer?.setDetail(0.8);
+  }
   if (level >= 3) {
     particleLayer?.setFraction(0.5);
     shapesLayer?.setDetail(0.5);
+    worldLayer?.setDetail(0.65);
   }
   if (level >= 4) ribbons?.setTrails(3);
   if (level >= 5) {
     particleLayer?.setFraction(0.2);
     domeLayer?.setUpdateEvery(3);
+    worldLayer?.setDetail(0.5);
   }
   if (hud) hud.note = ` Q${level}`;
   console.info(`Frame rate low: quality level ${level}`);
@@ -549,6 +591,9 @@ function onResize(): void {
   showPreset(name: string) {
     presetManager?.setPool([name]);
     presetManager?.next();
+  },
+  get world() {
+    return world;
   },
   get ripples() {
     return touch.rippleCount;

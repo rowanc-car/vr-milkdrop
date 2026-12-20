@@ -7,7 +7,7 @@ describe('menuLayout', () => {
     expect([PANEL_W, PANEL_H, CANVAS_W, CANVAS_H]).toEqual([0.24, 0.15, 512, 320]);
   });
 
-  it('has the six buttons in order', () => {
+  it('has the eight buttons in order', () => {
     expect(BUTTONS.map((b) => [b.action, b.label])).toEqual([
       ['prevPreset', '◀ Preset'],
       ['togglePlay', 'Play/Pause'],
@@ -15,6 +15,8 @@ describe('menuLayout', () => {
       ['nextTrack', 'Track ▶▶'],
       ['favourite', '★ Fav'],
       ['toggleFavouritesOnly', '★ Only'],
+      ['cycleWorld', 'World ▶'],
+      ['toggleDrift', 'Glide'],
     ]);
   });
 
@@ -38,6 +40,7 @@ describe('menuLayout', () => {
     const row2 = BUTTONS[3].rect;
     expect(hitTest(0.5, (row2.y + row2.h + a.y) / 2)).toBeNull(); // between rows
     expect(hitTest(0.5, 0.01)).toBeNull(); // bottom margin
+    expect(hitTest(0.85, 0.14)).toBeNull(); // the empty third cell of the bottom row
     expect(hitTest(-0.1, 0.5)).toBeNull();
   });
 

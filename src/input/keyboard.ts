@@ -13,11 +13,13 @@ export const KEY_ACTIONS: Readonly<Record<string, Action>> = {
   d: 'cycleDome',
   t: 'toggleRelief',
   p: 'toggleDrift',
+  w: 'cycleWorld',
 };
 
 /**
  * ←/→ preset, Space play/pause, N next track, F favourite, M menu, O favourites only,
- * R ribbons on/off, D dome bright → dim → off, T relief on/off, P camera drift on/off.
+ * R ribbons on/off, D dome bright → dim → off, T relief on/off, P camera drift (and the glide through the sponge) on/off,
+ * W next world (landscape → sponge → Mandelbulb).
  * Emits Actions to the bus. Returns an unbind function.
  */
 export function bindKeyboard(bus: ActionSink, isActive: () => boolean): () => void {

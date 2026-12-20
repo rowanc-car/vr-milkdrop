@@ -101,7 +101,7 @@ async function openInVR(inputMode, extraQuery = '') {
   check('pointing controllers push on the landscape', t.p[0] > 0.2 && t.p[0] < 0.5 && t.p[1] > 0.2, `strength ${t.p.map((v) => v.toFixed(2))}`);
   check('sparks stream from the controllers', t.sparks > 20, `${t.sparks} alight`);
   await page.evaluate(() => window.xrDevice.controllers.right.updateButtonValue('trigger', 1));
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(1500);
   t = await touchState();
   await shot('xr-touch');
   check('trigger held → full push', Math.max(t.p[0], t.p[1]) > 0.9, `strength ${t.p.map((v) => v.toFixed(2))}`);
@@ -109,6 +109,22 @@ async function openInVR(inputMode, extraQuery = '') {
   await page.waitForTimeout(600);
   t = await touchState();
   check('trigger released → back to a light push', Math.max(t.p[0], t.p[1]) < 0.5);
+
+  // Worlds: a thumbstick flick up or down steps landscape → sponge → Mandelbulb → landscape.
+  const flickUp = async () => {
+    await page.evaluate(() => window.xrDevice.controllers.right.updateAxes('thumbstick', 0, -1));
+    await page.waitForTimeout(400);
+    await page.evaluate(() => window.xrDevice.controllers.right.updateAxes('thumbstick', 0, 0));
+    await page.waitForTimeout(2500);
+    return page.evaluate(() => window.__vrmd.world);
+  };
+  const presetBefore = (await state()).preset;
+  check('stick up → inside the sponge', (await flickUp()) === 'sponge');
+  await shot('xr-sponge');
+  check('again → the Mandelbulb', (await flickUp()) === 'bulb');
+  await shot('xr-bulb');
+  check('again → back to the landscape', (await flickUp()) === 'landscape');
+  check('an up/down flick does not change the preset', (await state()).preset === presetBefore);
 
   // Make the page slow on purpose (CPU throttled 20x), so this doesn't depend on the test machine.
   const cdp = await page.context().newCDPSession(page);

@@ -11,6 +11,11 @@ waveform. Point a hand at the landscape and it swells toward you; pull the trigg
 ripple spreads from that spot; sparks trail from your hands. Every preset change reshapes and
 recolours the whole world.
 
+There are two more worlds to step into, both real 3D geometry drawn for each eye from where your
+head is: the inside of an endless Menger sponge, which you glide through, and a Mandelbulb (the
+Mandelbrot set's 3D cousin) that turns and folds in front of you. Both take their colours and
+reflections from the current MilkDrop preset.
+
 **Live: <https://rowanc-car.github.io/vr-milkdrop/>** (open it in the Quest browser, or in Chrome or Edge on a computer)
 
 Design: [docs/superpowers/specs/2026-12-09-vr-milkdrop-visualizer-design.md](docs/superpowers/specs/2026-12-09-vr-milkdrop-visualizer-design.md)
@@ -77,6 +82,8 @@ PC, and playback on a real Quest.
 | Press a menu button | click | point + trigger | point + pinch |
 | Push on the landscape | move the mouse over it | point at it; squeeze trigger or grip to push harder | point at it; hold a pinch to push harder |
 | Send out a ripple | click | pull the trigger | pinch |
+| Next world (landscape → sponge → Mandelbulb) | W | flick a thumbstick up or down, or menu | menu |
+| Glide through the sponge on / off | P | menu (Glide) | menu (Glide) |
 | Play / pause | Space | menu | menu |
 | Next track | N | menu | menu |
 | Favourite this preset | F | menu | menu |
@@ -136,7 +143,8 @@ placement, the microphone and the Quest file picker.
 - `src/layers/`: the visuals. Each one implements `Layer` (`init`, `update(dt, audio)`, `setEnabled`, `dispose`):
   `DomeLayer` (Butterchurn's picture as a relief landscape; `DepthField` is its smoothed height map),
   `ParticleLayer`, `ShapesLayer` (glass crystals and shards), `RibbonsLayer` (the waveform as rings of
-  light with trails) and `HandSparksLayer` (sparks from the hands). New visuals are new layers.
+  light with trails) and `HandSparksLayer` (sparks from the hands), and `WorldLayer` (the fractal worlds: traced per eye into a
+  small picture with distances, then drawn with true depth so the dust passes in front and behind). New visuals are new layers.
 - `src/interaction/`: `TouchField`, the one shared record of ripples (from beats, triggers and pinches)
   and of where each hand is pointing. The landscape and the dust read it in their shaders.
 - `src/presets/`: the preset library (`PresetLibrary`: about 1,750 presets, the first 395 bundled and the rest

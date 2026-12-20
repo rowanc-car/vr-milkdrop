@@ -10,7 +10,8 @@ export type Action =
   | 'toggleRibbons'
   | 'cycleDome'
   | 'toggleRelief'
-  | 'toggleDrift';
+  | 'toggleDrift'
+  | 'cycleWorld';
 
 export type ActionHandler = (action: Action) => void;
 

@@ -23,6 +23,7 @@ import { StickFlick } from './stickFlick';
 
 const RAY_LENGTH = 2; // m
 const THUMBSTICK_X = 2; // xr-standard axes index
+const THUMBSTICK_Y = 3;
 const BUTTON_A_X = 4; // xr-standard buttons index (A on the right, X on the left)
 
 /** One of three's two controller slots (0 / 1) and the input source currently connected to it. */
@@ -33,6 +34,7 @@ interface Slot {
   line: Line;
   source: XRInputSource | null;
   flick: StickFlick;
+  flickY: StickFlick;
   swipe: PinchSwipe;
   buttonWasDown: boolean;
   hover: Action | null;
@@ -78,6 +80,7 @@ export class XRControls {
         line,
         source: null,
         flick: new StickFlick(),
+        flickY: new StickFlick(),
         swipe: new PinchSwipe(),
         buttonWasDown: false,
         hover: null,
@@ -150,6 +153,8 @@ export class XRControls {
     if (!gamepad) return;
     const dir = slot.flick.update(gamepad.axes[THUMBSTICK_X] ?? 0);
     if (dir) this.emit(slot, dir === 'right' ? 'nextPreset' : 'prevPreset');
+    // Up or down: the next world. (Sideways is presets; one flick never does both.)
+    else if (slot.flickY.update(gamepad.axes[THUMBSTICK_Y] ?? 0)) this.emit(slot, 'cycleWorld');
     const down = gamepad.buttons[BUTTON_A_X]?.pressed ?? false;
     if (down && !slot.buttonWasDown) this.emit(slot, 'toggleMenu');
     slot.buttonWasDown = down;
@@ -187,6 +192,7 @@ export class XRControls {
   private onConnected(slot: Slot, source: XRInputSource): void {
     slot.source = source;
     slot.flick.reset();
+    slot.flickY.reset();
     slot.swipe.end();
     slot.buttonWasDown = false;
     slot.pressed = null;

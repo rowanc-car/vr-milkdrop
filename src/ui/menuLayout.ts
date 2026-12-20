@@ -26,9 +26,10 @@ export const HEADER: Rect = { x: 0, y: 0.7, w: 1, h: 0.3 };
 const MARGIN = 0.03;
 const GAP = 0.03;
 const COL_W = (1 - 2 * MARGIN - 2 * GAP) / 3;
-const ROW_H = 0.28;
-const ROW1_Y = 0.38;
-const ROW2_Y = 0.05;
+const ROW_H = 0.19;
+const ROW1_Y = 0.485;
+const ROW2_Y = 0.265;
+const ROW3_Y = 0.045;
 
 function cell(col: number, y: number): Rect {
   return { x: MARGIN + col * (COL_W + GAP), y, w: COL_W, h: ROW_H };
@@ -41,6 +42,8 @@ export const BUTTONS: readonly MenuButton[] = [
   { action: 'nextTrack', label: 'Track ▶▶', rect: cell(0, ROW2_Y) },
   { action: 'favourite', label: '★ Fav', rect: cell(1, ROW2_Y) },
   { action: 'toggleFavouritesOnly', label: '★ Only', rect: cell(2, ROW2_Y) },
+  { action: 'cycleWorld', label: 'World ▶', rect: cell(0, ROW3_Y) },
+  { action: 'toggleDrift', label: 'Glide', rect: cell(1, ROW3_Y) },
 ];
 
 export function inRect(r: Rect, u: number, v: number): boolean {
